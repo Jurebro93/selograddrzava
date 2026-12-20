@@ -6,6 +6,7 @@ const R = require('../js/rjecnik.js');
 const K = require('../js/korisnici.js');
 const S = require('../js/statistika.js');
 const B = require('../js/racunalo.js');
+const M = require('../js/karta.js');
 
 const index = P.buildIndex(R.WORDS);
 
@@ -143,6 +144,7 @@ test('statistika iz zapisa igara', () => {
         'u:ana': { grad: cell('Zagreb', 'valid', 5), selo: cell('Zdenci', 'valid', aTotal - 5) },
         'u:ivo': { grad: cell('Zagreb', 'valid', 5), selo: cell('Zzz', 'unknown', bTotal - 5, { verdict: 'rejected' }) }
       },
+      fillMs: { 'u:ana': { grad: 4000, selo: 20000 }, 'u:ivo': { grad: 6000 } },
       totals: { 'u:ana': aTotal, 'u:ivo': bTotal }
     }],
     totals: { 'u:ana': aTotal, 'u:ivo': bTotal },
@@ -165,6 +167,10 @@ test('statistika iz zapisa igara', () => {
   assert.equal(s.topWords[0].word, 'Zagreb');
   assert.equal(s.opponents[0].wins, 2);
   assert.equal(s.recent[0].id, 'g3');
+  assert.equal(s.categories.grad.avgFindSec, 4);
+  assert.equal(s.categories.selo.avgFindSec, 20);
+  assert.equal(s.fastestCategory, 'grad');
+  assert.equal(s.slowestCategory, 'selo');
 
   const ivo = S.computeStats('u:ivo', games);
   assert.equal(ivo.losses, 2);
@@ -180,6 +186,37 @@ test('računalo viče STOP samo kad popuni sve', () => {
     assert.equal(plan.complete, Object.keys(plan.answers).length === 3);
     for (const [cat, word] of Object.entries(plan.answers)) {
       assert.equal(P.checkAnswer(word, cat, 'S', index).status, 'valid', word);
+    }
+  }
+});
+
+test('karta: svaka kategorija ima mjesto i ikonu, mjesta se ne preklapaju', () => {
+  for (const c of R.CATEGORIES) {
+    const p = M.PLACES[c.key];
+    assert.ok(p, 'nema mjesta: ' + c.key);
+    assert.ok(M.ICONS[c.key], 'nema ikone: ' + c.key);
+    assert.ok(p.x > 60 && p.x < M.W - 60 && p.y > 60 && p.y < M.H - 60, 'mjesto izvan karte: ' + c.key);
+  }
+  const keys = Object.keys(M.PLACES);
+  for (let i = 0; i < keys.length; i++) {
+    for (let j = i + 1; j < keys.length; j++) {
+      const a = M.PLACES[keys[i]], b = M.PLACES[keys[j]];
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 120, `${keys[i]} i ${keys[j]} su preblizu`);
+    }
+  }
+});
+
+test('karta: kućice igrača ne prekrivaju jedna drugu ni zadana mjesta', () => {
+  const cats = R.CATEGORIES.filter(c => c.default).map(c => c.key);
+  const spots = M.homeSpots(cats, 6);
+  assert.equal(spots.length, 6);
+  for (let i = 0; i < spots.length; i++) {
+    for (const k of cats) {
+      const p = M.PLACES[k];
+      assert.ok(Math.abs(spots[i].x - p.x) >= 100 || spots[i].y - p.y >= 120 || p.y - spots[i].y >= 40, `kućica ${i} prekriva ${k}`);
+    }
+    for (let j = i + 1; j < spots.length; j++) {
+      assert.ok(Math.abs(spots[i].x - spots[j].x) >= 116 || Math.abs(spots[i].y - spots[j].y) >= 80, `kućice ${i} i ${j}`);
     }
   }
 });

@@ -24,7 +24,7 @@
       stops: 0, avgTimeSec: null,
       answers: 0, filled: 0, valid: 0, fillRate: 0, validRate: 0,
       disputesAccepted: 0, disputesRejected: 0,
-      categories: {}, letters: {}, bestCategory: null, worstCategory: null,
+      categories: {}, letters: {}, bestCategory: null, worstCategory: null, fastestCategory: null, slowestCategory: null,
       bestLetter: null, worstLetter: null,
       topWords: [], distinctWords: 0, longestWord: '',
       opponents: [], recent: []
@@ -82,9 +82,12 @@
         const cells = (r.cells && r.cells[playerId]) || {};
         for (const cat of g.categories) {
           const cell = cells[cat] || { text: '', status: 'empty', points: 0 };
-          const c = s.categories[cat] || { key: cat, played: 0, filled: 0, valid: 0, only: 0, unique: 0, same: 0, points: 0, avg: 0 };
+          const c = s.categories[cat] || { key: cat, played: 0, filled: 0, valid: 0, only: 0, unique: 0, same: 0, points: 0, avg: 0, findMs: 0, finds: 0, avgFindSec: null };
           c.played++;
           s.answers++;
+          // Koliko je trebalo da igrač pronađe riječ (od otkrivanja slova).
+          const found = r.fillMs && r.fillMs[playerId] && r.fillMs[playerId][cat];
+          if (typeof found === 'number' && cell.text) { c.findMs += found; c.finds++; }
           if (cell.text) { c.filled++; s.filled++; }
           const ok = isValid(cell);
           if (ok) {
@@ -119,7 +122,13 @@
     s.validRate = s.answers ? Math.round((s.valid / s.answers) * 100) : 0;
 
     const cats = Object.values(s.categories);
-    cats.forEach(c => { c.avg = round1(c.points / c.played); });
+    cats.forEach(c => {
+      c.avg = round1(c.points / c.played);
+      c.avgFindSec = c.finds ? round1(c.findMs / c.finds / 1000) : null;
+    });
+    const timed = cats.filter(c => c.avgFindSec != null).sort((a, b) => a.avgFindSec - b.avgFindSec);
+    s.fastestCategory = timed.length ? timed[0].key : null;
+    s.slowestCategory = timed.length ? timed[timed.length - 1].key : null;
     const rankedCats = cats.slice().sort((a, b) => b.avg - a.avg);
     if (rankedCats.length) {
       s.bestCategory = rankedCats[0].key;

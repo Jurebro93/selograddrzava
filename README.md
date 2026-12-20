@@ -3,7 +3,7 @@
 Digitalna verzija klasične igre papira i olovke *Grad, Država, Selo* (Grad-Država-Rijeka-Selo-Stvar).
 
 - **[KONCEPT.md](KONCEPT.md)**: cijeli koncept igre (pitch, pravila, tijek runde, načini igranja, sporovi, račun s PIN-om, statistika, napredovanje, nazivi, monetizacija, tehnička skica).
-- **Prototip za 2 igrača**: `index.html` (igrač protiv računala ili dva igrača na istom uređaju), s prijavom korisničkim imenom i sigurnosnim PIN-om te statistikom u pozadini.
+- **Prototip za 2 igrača**: `index.html` (igrač protiv računala ili dva igrača na istom uređaju), s prijavom korisničkim imenom i sigurnosnim PIN-om, statistikom u pozadini i kartom otoka na kojoj figurice skaču, a kvačice zelene uživo kad netko pronađe riječ.
 
 ## Pokretanje
 
@@ -22,7 +22,7 @@ Profili i statistika spremaju se u `localStorage` preglednika (samo na tom uređ
 node --test tests/*.test.js
 ```
 
-Testovi pokrivaju pravila (slova, Dž/Lj/Nj, kvačice, bodovanje 0/5/10/15), rječnik, PIN (sažetak, zaključavanje), statistiku i računalnog protivnika.
+Testovi pokrivaju pravila (slova, Dž/Lj/Nj, kvačice, bodovanje 0/5/10/15), rječnik, PIN (sažetak, zaključavanje), statistiku (i brzinu po kategoriji), računalnog protivnika i raspored mjesta na karti.
 
 ## Struktura
 
@@ -33,5 +33,6 @@ Testovi pokrivaju pravila (slova, Dž/Lj/Nj, kvačice, bodovanje 0/5/10/15), rje
 | `js/korisnici.js` | registracija, PIN (SHA-256 + sol), zaključavanje, pohrana |
 | `js/statistika.js` | izračun statistike iz zapisa igara |
 | `js/racunalo.js` | računalni protivnik (3 razine) |
+| `js/karta.js` | karta otoka (SVG): znamenitosti, figurice, kvačice, oblačići, bodovi, kućice igrača |
 | `js/app.js` | sučelje i tijek igre |
-| `css/style.css` | izgled „bilježnica na kockice” |
+| `css/style.css` | izgled društvene igre: obrubi, sjene, karta, svijetla i tamna tema |
