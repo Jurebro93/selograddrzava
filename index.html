@@ -91,8 +91,14 @@
         <span><strong>Igra u društvu</strong>
         <span>2 do 6 igrača: ljudi na ovom uređaju i računala. Dok jedan piše, na karti se vrti snimka ostalih.</span></span>
       </button>
+      <button type="button" class="choice" id="go-online">
+        <svg viewBox="0 0 120 90" aria-hidden="true"><rect x="10" y="14" width="40" height="66" rx="8" fill="#2f6bff" stroke="#1b2140" stroke-width="4"/><rect x="17" y="24" width="26" height="40" rx="3" fill="#fff"/><path d="M22 44l5 5 10-11" fill="none" stroke="#35b26b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect x="70" y="14" width="40" height="66" rx="8" fill="#ff6a3d" stroke="#1b2140" stroke-width="4"/><rect x="77" y="24" width="26" height="40" rx="3" fill="#fff"/><path d="M82 44l5 5 10-11" fill="none" stroke="#35b26b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M52 34c4-5 12-5 16 0M55 40c3-3 7-3 10 0" fill="none" stroke="#1b2140" stroke-width="4" stroke-linecap="round"/></svg>
+        <span><strong>Online soba</strong>
+        <span>Svatko na svom mobitelu: napravi sobu, pošalji kod i pišite istovremeno, s kvačicama uživo.</span></span>
+      </button>
     </div>
     <div class="row">
+      <button type="button" class="btn" id="go-baza">Baza odgovora</button>
       <button type="button" class="btn" id="go-stats">Moja statistika</button>
       <button type="button" class="btn" id="go-rules">Pravila igre</button>
       <button type="button" class="btn" id="logout">Odjava</button>
@@ -158,6 +164,88 @@
     </div>
   </section>
 
+  <!-- ONLINE SOBA -->
+  <section id="s-online" class="screen" hidden>
+    <p class="kicker">Online soba</p>
+    <h1 id="on-title">Svatko na svom mobitelu</h1>
+    <div id="on-start">
+      <p class="lead">Napravi sobu i pošalji kod prijateljima. Svatko otvori ovu igru na svom mobitelu, prijavi se svojim profilom i upiše kod.</p>
+      <div class="on-grid">
+        <div class="card on-card">
+          <h2>Nova soba</h2>
+          <p class="muted">Ti si domaćin: biraš kategorije, broj rundi i vrijeme te pokrećeš runde.</p>
+          <button type="button" class="btn primary big" id="on-create">Napravi sobu</button>
+        </div>
+        <form class="card on-card" id="on-join-form" autocomplete="off">
+          <h2>Uđi u sobu</h2>
+          <label for="on-code" class="muted">Kod sobe (4 znaka)</label>
+          <div class="row tight">
+            <input id="on-code" class="code-in" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7M2" aria-describedby="on-msg">
+            <button type="submit" class="btn primary" id="on-join">Uđi</button>
+          </div>
+        </form>
+      </div>
+      <p id="on-msg" class="msg" role="alert"></p>
+      <p class="muted small" id="on-note"></p>
+      <div class="row"><button type="button" class="btn" id="on-back">Natrag</button></div>
+    </div>
+    <div id="on-lobby" hidden>
+      <div class="lobby-top">
+        <div class="code-card">
+          <span>Kod sobe</span>
+          <b id="on-code-show"></b>
+          <small>Pošalji ga prijateljima: neka otvore igru, odaberu Online soba i upišu kod.</small>
+        </div>
+        <div id="on-map" class="on-map"></div>
+      </div>
+      <p id="on-status" class="msg" role="status"></p>
+      <fieldset>
+        <legend>Igrači u sobi <span id="on-count" class="muted"></span></legend>
+        <div id="on-players" class="plist"></div>
+      </fieldset>
+      <div id="on-host-settings" hidden>
+        <fieldset>
+          <legend>Kategorije <span id="on-cat-count" class="muted"></span></legend>
+          <div class="chips cats" id="on-cats"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Broj rundi</legend>
+          <div class="seg" id="on-rounds"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Vrijeme po rundi</legend>
+          <div class="seg" id="on-time"></div>
+        </fieldset>
+        <label class="check"><input type="checkbox" id="on-hard"> Uključi i teška slova: Ć, Dž, Đ, Lj, Nj</label>
+      </div>
+      <div id="on-guest-settings" class="card" hidden>
+        <p class="kicker">Postavke domaćina</p>
+        <p id="on-summary"></p>
+      </div>
+      <div class="row">
+        <button type="button" class="btn primary big" id="on-go">Počni igru</button>
+        <button type="button" class="link" id="on-rules">Pravila igre</button>
+        <button type="button" class="link quit" id="on-leave">Izađi iz sobe</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ČEKANJE U ONLINE SOBI -->
+  <section id="s-wait" class="screen" hidden>
+    <div class="handoff">
+      <div id="wait-map"></div>
+      <div class="card handoff-card">
+        <p class="kicker" id="wait-kicker"></p>
+        <h1 id="wait-title"></h1>
+        <p id="wait-text" class="lead"></p>
+        <div id="wait-list" class="plist"></div>
+        <div class="row">
+          <button type="button" class="btn" id="wait-leave">Izađi iz sobe</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- RUNDA -->
   <section id="s-round" class="screen" hidden>
     <div class="hud">
@@ -202,6 +290,12 @@
     </div>
     <div id="review-list" class="review"></div>
     <p id="review-pending" class="msg"></p>
+    <section id="learn" class="learn" aria-labelledby="learn-title">
+      <h2 id="learn-title">Nauči nešto: slovo <b id="learn-letter"></b></h2>
+      <p class="muted">Što se još moglo napisati. Riječi sa zvjezdicom imaju zanimljivost – dodirni ih.</p>
+      <div id="learn-feature"></div>
+      <div id="learn-list" class="learn-list"></div>
+    </section>
     <div class="row">
       <button type="button" class="btn primary big" id="review-next">Sljedeća runda</button>
       <button type="button" class="link quit" id="quit-review">Prekini igru</button>
@@ -215,12 +309,25 @@
     <div id="podium" class="podium"></div>
     <ol id="final-rank" class="rank" hidden></ol>
     <div id="final-rounds" class="round-strip"></div>
+    <p id="final-learned" class="learned-line" hidden></p>
     <p class="muted" id="final-saved"></p>
     <div class="row centered">
       <button type="button" class="btn primary big" id="rematch">Revanš</button>
       <button type="button" class="btn" id="final-stats">Statistika</button>
       <button type="button" class="btn" id="final-menu">Izbornik</button>
     </div>
+  </section>
+
+  <!-- BAZA ODGOVORA -->
+  <section id="s-baza" class="screen" hidden>
+    <p class="kicker">Uči kroz igru</p>
+    <h1>Baza odgovora</h1>
+    <p class="lead muted" id="baza-lead">Odaberi slovo i pogledaj što sve vrijedi. Riječi sa zvjezdicom imaju zanimljivost – dodirni ih.</p>
+    <div id="baza-letters" class="letter-pick" role="group" aria-label="Slovo"></div>
+    <div id="baza-cats" class="chips cats" role="group" aria-label="Kategorija"></div>
+    <p id="baza-count" class="muted"></p>
+    <div id="baza-list" class="learn-list"></div>
+    <div class="row"><button type="button" class="btn" id="baza-back">Natrag</button></div>
   </section>
 
   <!-- STATISTIKA -->
@@ -239,7 +346,8 @@
     <nav class="toc" aria-label="Sadržaj pravilnika">
       <a href="#pr-cilj">Cilj</a><a href="#pr-priprema">Priprema</a><a href="#pr-runda">Runda</a><a href="#pr-bodovi">Bodovanje</a>
       <a href="#pr-vrijedi">Što vrijedi</a><a href="#pr-sporne">Sporne riječi</a><a href="#pr-drustvo">Igra u društvu</a>
-      <a href="#pr-karta">Karta</a><a href="#pr-racunalo">Računalo</a><a href="#pr-kraj">Kraj igre</a>
+      <a href="#pr-online">Online soba</a><a href="#pr-karta">Karta</a><a href="#pr-racunalo">Računalo</a><a href="#pr-kraj">Kraj igre</a>
+      <a href="#pr-uci">Učenje</a>
     </nav>
 
     <section class="rule" id="pr-cilj">
@@ -250,7 +358,7 @@
     <section class="rule" id="pr-priprema">
       <h2><span class="rn">2</span>Priprema</h2>
       <ul>
-        <li>Igra <b>2 do 6 igrača</b>: ljudi koji igraju na ovom uređaju i računala. Svaka osoba igra pod svojim profilom (korisničko ime i PIN), pa se njezini rezultati spremaju u statistiku.</li>
+        <li>Igra <b>2 do 6 igrača</b>: ljudi koji igraju na ovom uređaju i računala, ili u <b>online sobi</b> svatko na svom mobitelu. Svaka osoba igra pod svojim profilom (korisničko ime i PIN), pa se njezini rezultati spremaju u statistiku.</li>
         <li>Prije igre birate <b>kategorije</b> (najmanje 3), <b>broj rundi</b> (3, 5, 7 ili 10) i <b>vrijeme po rundi</b> (od 60 sekundi do 3 minute).</li>
         <li>Izvlače se slova hrvatske abecede. <b>Teška slova</b> Ć, Dž, Đ, Lj i Nj uključuju se po želji. Q, W, X i Y nisu u hrvatskoj abecedi, pa se ne izvlače.</li>
       </ul>
@@ -310,6 +418,7 @@
         <li>Riječ koje nema u rječniku je <b>sporna</b>. Kad igra više ljudi, o njoj odlučuju <b>ostali igrači</b> gumbima <b>Prihvati</b> i <b>Odbij</b>. Sljedeća runda počinje tek kad su odlučene sve sporne riječi.</li>
         <li>Kad igra samo jedan čovjek protiv računala, odlučuje <b>sudac računalo</b>: prihvaća riječi koje izgledaju kao prave riječi.</li>
         <li>Kad igra radi unutar Claudea, može se pitati i <b>AI suca</b>. Igrači i dalje mogu promijeniti njegovu odluku.</li>
+        <li>U <b>online sobi</b> svaki igrač glasa na svom mobitelu. Odlučuje većina glasova; ako je glasanje neriješeno ili nitko ne glasa, odlučuje sudac računalo. Domaćin može zaključiti glasanje i prije nego što svi glasaju.</li>
         <li>Odbijena riječ donosi 0 bodova i ne računa se kod drugih: ne dijeli bodove i ne oduzima nikome 15.</li>
       </ul>
     </section>
@@ -324,8 +433,22 @@
       </ul>
     </section>
 
+    <section class="rule" id="pr-online">
+      <h2><span class="rn">8</span>Online soba</h2>
+      <ul>
+        <li>Domaćin napravi sobu i dobije <b>kod od 4 znaka</b>. Ostali otvore igru na svom mobitelu, prijave se i upišu kod. U sobi može biti do 6 igrača.</li>
+        <li>Domaćin bira kategorije, broj rundi i vrijeme te pokreće igru. Ostali vide te postavke, ali ih ne mijenjaju.</li>
+        <li>Svi pišu <b>istovremeno</b>. Kad netko vikne <b>STOP</b>, runda odmah završava za sve – baš kao za stolom.</li>
+        <li>Na karti i uz svako polje vidi se tko je što pronašao, ali riječi putuju tek kad runda završi.</li>
+        <li>Tko ispadne iz sobe (npr. zaključa mobitel), može se vratiti s istim korisničkim imenom i nastaviti. Ako u trenutku STOP-a nije u sobi, polja tog igrača u toj rundi ostaju prazna.</li>
+        <li>Domaćin drži igru: ako izađe iz sobe, igra se prekida.</li>
+        <li>Igra se sprema u statistiku na mobitelu svakog igrača.</li>
+        <li>Online soba radi kad je igra otvorena unutar Claudea: svi igrači moraju biti prijavljeni u Claude i otvoriti isti link igre.</li>
+      </ul>
+    </section>
+
     <section class="rule" id="pr-karta">
-      <h2><span class="rn">8</span>Karta i kvačice</h2>
+      <h2><span class="rn">9</span>Karta i kvačice</h2>
       <ul>
         <li>Svaka kategorija je jedno mjesto na otoku, a svaki igrač ima figuricu u svojoj boji.</li>
         <li>Kad igrač upiše barem dva slova i zastane, njegov kružić pozeleni, a figurica skoči na to mjesto. Ostali vide <b>da</b> je nešto upisano, ali ne i <b>što</b>.</li>
@@ -335,7 +458,7 @@
     </section>
 
     <section class="rule" id="pr-racunalo">
-      <h2><span class="rn">9</span>Računalo</h2>
+      <h2><span class="rn">10</span>Računalo</h2>
       <ul>
         <li><b>Lagano</b> popuni otprilike pola polja, bira najpoznatije riječi i rijetko vikne STOP.</li>
         <li><b>Srednje</b> popuni većinu polja i STOP viče u drugoj polovici vremena.</li>
@@ -345,10 +468,20 @@
     </section>
 
     <section class="rule" id="pr-kraj">
-      <h2><span class="rn">10</span>Kraj igre</h2>
+      <h2><span class="rn">11</span>Kraj igre</h2>
       <ul>
         <li>Nakon zadnje runde pobjeđuje igrač s najviše bodova. Ako više igrača ima isti najveći zbroj, dijele prvo mjesto.</li>
         <li>Odigrana igra sprema se u statistiku svakog prijavljenog igrača. Prekinuta igra se ne sprema.</li>
+      </ul>
+    </section>
+
+    <section class="rule" id="pr-uci">
+      <h2><span class="rn">12</span>Učenje kroz igru</h2>
+      <ul>
+        <li>Nakon svake runde igra pokaže <b>što se još moglo napisati</b> na to slovo, za svaku kategoriju. Riječi sa zvjezdicom imaju <b>zanimljivost</b>.</li>
+        <li>U izborniku je <b>Baza odgovora</b>: za svako slovo i kategoriju sve riječi koje igra prihvaća.</li>
+        <li>Kad u kasnijoj igri točno napišeš riječ koja ti je prije bila prikazana nakon runde ili u bazi odgovora, igra je bilježi kao <b>naučenu</b>. Ne računa se riječ koja je već prije toga bila među tvojim odgovorima. Broj naučenih riječi vidi se u statistici.</li>
+        <li>Kad igra radi unutar Claudea, za riječ bez zanimljivosti možeš pitati AI. Takva zanimljivost označena je jer AI može pogriješiti.</li>
       </ul>
     </section>
 
@@ -368,6 +501,8 @@
 <script src="js/statistika.js"></script>
 <script src="js/racunalo.js"></script>
 <script src="js/karta.js"></script>
+<script src="js/soba.js"></script>
+<script src="js/cinjenice.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

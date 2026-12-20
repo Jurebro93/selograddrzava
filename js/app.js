@@ -1,10 +1,11 @@
 /*
- * Sučelje igre: prijava, izbornik, postavke (2–6 igrača), runde s kartom uživo,
- * usporedba, kraj igre, statistika i pravilnik.
- * Ovisi o: Pravila, Rjecnik, Korisnici, Statistika, Racunalo, Karta.
+ * Sučelje igre: prijava, izbornik, postavke (2–6 igrača), runde s kartom uživo, usporedba, učenje (baza odgovora),
+ * online soba (svatko na svom mobitelu), kraj igre, statistika i pravilnik.
+ * Ovisi o: Pravila, Rjecnik, Korisnici, Statistika, Racunalo, Karta, Soba, Cinjenice.
  */
 {
   const P = window.Pravila, R = window.Rjecnik, K = window.Korisnici, ST = window.Statistika, B = window.Racunalo, M = window.Karta;
+  const SB = window.Soba, C = window.Cinjenice;
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sel = s => (window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'));
@@ -19,6 +20,7 @@
   const BOT_NAMES = ['Olovka', 'Gumica', 'Šiljilo', 'Spajalica', 'Bilježnica'];
   const ALPHABET = ['A', 'B', 'C', 'Č', 'Ć', 'D', 'Dž', 'Đ', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'Lj',
     'M', 'N', 'Nj', 'O', 'P', 'R', 'S', 'Š', 'T', 'U', 'V', 'Z', 'Ž'];
+  const ALL_LETTERS = P.STANDARD_LETTERS.concat(P.HARD_LETTERS);
   const CROWN = '<svg class="crown" viewBox="0 0 60 40" aria-hidden="true"><path d="M4 36 8 8l14 14L30 4l8 18L52 8l4 28z" fill="#ffd23f" stroke="#1b2140" stroke-width="3.5" stroke-linejoin="round"/></svg>';
 
   let backend = null;
@@ -49,13 +51,23 @@
     ai: null,
     statsFor: null,
     statsBack: 'menu',
-    rulesBack: 's-login'
+    rulesBack: 's-login',
+    me: null,            // prijavljeni profil na ovom uređaju
+    net: null,           // online soba u kojoj je igrač
+    roomNs: undefined,   // sobe uživo: undefined = još se provjerava, null = nisu dostupne
+    learnKey: null,
+    aiFacts: {},
+    bazaLetter: 'S',
+    bazaCat: 'all',
+    bazaBack: 's-menu'
   };
+  S.aiFacts = Object.assign({}, store.getPref('aiFacts', {}) || {});
   if (S.settings.categories.length < 3) S.settings.categories = DEFAULT_CATS.slice();
 
   // ---------- Pomoćne ----------
   const initial = name => P.firstLetter(name) || '?';
-  const humans = () => S.players.filter(p => !p.bot);
+  // Ljudi na ovom uređaju (igrači iz online sobe igraju na svojim mobitelima).
+  const humans = () => S.players.filter(p => !p.bot && !p.net);
   const bots = () => S.players.filter(p => p.bot);
   const byId = id => S.players.find(p => p.id === id);
   const colorOf = pid => COLORS[Math.max(0, S.players.findIndex(p => p.id === pid))];
@@ -244,7 +256,7 @@
     const p = { id: user.id, key: user.key, name: user.name, bot: false };
     if (newPin) toast(`Profil ${user.name} je spremljen. Tvoj PIN je ${newPin} – zapamti ga!`, 7000);
     else toast(`Dobro došli natrag, ${user.name}!`);
-    if (S.slot === 0) { S.players = [p]; openMenu(); return; }
+    if (S.slot === 0) { S.me = p; S.players = [p]; openMenu(); return; }
     // Novi igrač ulazi prije računala, da ljudi budu na početku popisa.
     const firstBot = S.players.findIndex(x => x.bot);
     if (firstBot < 0) S.players.push(p); else S.players.splice(firstBot, 0, p);
@@ -254,8 +266,9 @@
   // ---------- Izbornik ----------
   function openMenu() {
     stopTimer();
+    if (S.net) leaveOnline();
     S.game = null;
-    const me = S.players[0];
+    const me = S.me;
     if (!me) return openLogin(0);
     S.players = [me];
     $('menu-hello').textContent = `Bok, ${me.name}!`;
@@ -271,9 +284,11 @@
 
   $('go-bot').addEventListener('click', () => { S.players = [S.players[0], newBot(S.settings.botLevel)]; openSetup(); });
   $('go-group').addEventListener('click', () => { S.players = [S.players[0]]; openSetup(); });
+  $('go-online').addEventListener('click', () => openOnline());
+  $('go-baza').addEventListener('click', () => openBaza());
   $('go-stats').addEventListener('click', () => openStats('menu'));
   $('go-rules').addEventListener('click', () => openRules());
-  $('logout').addEventListener('click', () => { S.players = []; openLogin(0); });
+  $('logout').addEventListener('click', () => { S.players = []; S.me = null; openLogin(0); });
 
   // ---------- Postavke ----------
   function renderSetup() {
@@ -394,7 +409,7 @@
       letter, limitMs, turn: 0,
       order: people.slice(shift).concat(people.slice(0, shift)),
       raw: {}, timeMs: {}, fillMs: {}, found: {}, events: [],
-      stops: [], stopBy: null, firstStopMs: null, cells: null, totals: null,
+      stops: [], stopBy: null, firstStopMs: null, cells: null, totals: null, at: Date.now(),
       // Računala pišu zajedno s prvim igračem u rundi.
       plans: Object.fromEntries(bots().map(b => [b.id, B.planRound(b.level, letter, rec.categories, index, limitMs)]))
     };
@@ -461,12 +476,21 @@
     }
     c.events.sort((a, b) => a.atMs - b.atMs);
 
+    renderRoundScreen(
+      `Runda ${g.idx + 1} od ${rec.roundCount}` + (c.order.length > 1 ? ` · potez ${c.turn + 1} od ${c.order.length}` : ''),
+      `Piše: ${me.name}` + (live && nb ? (nb === 1 ? '. Računalo piše istovremeno.' : '. Računala pišu istovremeno.') : ''),
+      live ? (nb ? (nb === 1 ? 'Računalo traži riječi…' : 'Računala traže riječi…') : 'Ostali čekaju na red.')
+        : `Snimka: ${joinNames(donePlayers(c).map(shortName))}`);
+    revealLetter(c.letter, beginClock);
+  }
+
+  /** Ekran runde: zaglavlje, polja s kvačicama svih igrača, karta. */
+  function renderRoundScreen(roundNo, writer, feed) {
+    const c = S.game.cur, rec = S.game.record;
     const many = S.players.length > 3;
-    $('round-no').textContent = `Runda ${g.idx + 1} od ${rec.roundCount}` + (c.order.length > 1 ? ` · potez ${c.turn + 1} od ${c.order.length}` : '');
-    $('round-player').textContent = `Piše: ${me.name}` +
-      (live && nb ? (nb === 1 ? '. Računalo piše istovremeno.' : '. Računala pišu istovremeno.') : '');
-    setFeed(live ? (nb ? (nb === 1 ? 'Računalo traži riječi…' : 'Računala traže riječi…') : 'Ostali čekaju na red.')
-      : `Snimka: ${joinNames(donePlayers(c).map(shortName))}`, false);
+    $('round-no').textContent = roundNo;
+    $('round-player').textContent = writer;
+    setFeed(feed, false);
     document.querySelector('#s-round .hud').classList.toggle('many', many);
     renderHud();
     const form = $('answer-form');
@@ -479,10 +503,11 @@
         `<i class="mk" data-p="${esc(p.id)}" style="--pc:${COLORS[pi]}" title="${esc(p.name)}"></i>`).join('')}</span></div>`).join('');
     $('stop-btn').disabled = true;
     $('stop-hint').textContent = 'STOP smiješ viknuti tek kad popuniš sva polja.';
+    c.turnLimit = c.turnLimit || c.limitMs;
     setTimer(1, c.turnLimit);
+    $('quit-round').textContent = c.online ? 'Izađi iz sobe' : 'Prekini igru';
     show('s-round');
     S.map = M.create($('round-map'), { categories: rec.categories, labels: LABELS, players: mapPlayers() });
-    revealLetter(c.letter, beginClock);
   }
 
   function renderHud() {
@@ -490,13 +515,14 @@
     const solo = humans().length === 1;
     $('hud-players').innerHTML = S.players.map((p, i) => {
       let sub;
-      if (i === c.active) sub = solo ? 'ti' : 'piše';
+      if (c.online) sub = netSub(i);
+      else if (i === c.active) sub = solo ? 'ti' : 'piše';
       else if (p.bot) sub = c.turn === 0 ? 'računalo' : 'snimka';
       else sub = c.fillMs[p.id] ? 'snimka' : 'čeka na red';
       const n = Object.keys(c.found[p.id] || {}).length;
       return `<div class="pp${i === c.active ? ' me' : ''}" data-p="${esc(p.id)}" style="--pc:${COLORS[i]}" title="${esc(p.name)}">` +
         `<span class="av">${esc(initial(p.name))}</span>` +
-        `<span class="nm">${esc(shortName(p))}<small>${sub}</small></span><b class="cnt">${n}/${total}</b></div>`;
+        `<span class="nm">${esc(shortName(p))}<small>${esc(sub)}</small></span><b class="cnt">${n}/${total}</b></div>`;
     }).join('');
   }
 
@@ -557,6 +583,8 @@
     inputs.forEach(i => { i.disabled = false; i.placeholder = c.letter + '…'; });
     if (inputs[0]) inputs[0].focus({ preventScroll: true });
     c.t0 = performance.now();
+    // U online sobi runda traje do zajedničkog roka (animacija slova troši isto vrijeme svima).
+    if (c.online) c.turnLimit = Math.max(1000, c.deadline - Date.now());
     clearInterval(S.timer);
     S.timer = setInterval(tick, 100);
     tick();
@@ -597,6 +625,12 @@
     const was = c.found[pid][k] != null;
     if (has && !was) { c.found[pid][k] = Math.round(atMs); markFound(pid, k, true, null); }
     else if (!has && was) { delete c.found[pid][k]; markFound(pid, k, false, null); }
+    else return;
+    // Online: ostali vide samo koja su polja popunjena, ne i riječi.
+    if (c.online && S.net) {
+      const cats = S.game.record.categories;
+      S.net.session.found(c.r, Object.keys(c.found[pid]).map(x => cats.indexOf(x)).filter(x => x >= 0));
+    }
   }
 
   function updateStop() {
@@ -633,6 +667,7 @@
 
   function endTurn(reason) {
     const g = S.game, c = g.cur;
+    if (g.online) return endOnlineRound(reason === 'time' ? 'time' : 'self');
     stopTimer();
     const elapsed = reason === 'bot' ? c.botStop.ms : Math.min(performance.now() - c.t0, c.turnLimit);
     const p = S.players[c.active];
@@ -687,7 +722,7 @@
 
   // ---------- Usporedba odgovora ----------
   const STATUS = { valid: 'u rječniku', empty: 'prazno', invalid: 'nevažeće', 'wrong-letter': 'krivo slovo' };
-  const JUDGE = { ai: 'AI sudac', racunalo: 'sudac računalo', protivnik: 'odluka igrača' };
+  const JUDGE = { ai: 'AI sudac', racunalo: 'sudac računalo', protivnik: 'odluka igrača', glasanje: 'glasanje igrača' };
 
   function openReview() {
     const g = S.game, c = g.cur, rec = g.record;
@@ -711,22 +746,42 @@
       : 'Nitko nije viknuo STOP – isteklo je vrijeme.';
     $('review-next').textContent = g.idx + 1 >= rec.roundCount ? 'Završi igru' : 'Sljedeća runda';
     $('ai-msg').textContent = '';
+    $('quit-review').textContent = 'Prekini igru';
     show('s-review');
     S.reviewMap = M.create($('review-map'), { categories: rec.categories, labels: LABELS, players: mapPlayers(), pawns: false });
     renderReview();
+    renderLearn(c.letter, rec.categories, c.cells, rec.id + ':' + g.idx);
   }
 
   function renderReview(focus) {
     const g = S.game, c = g.cur, rec = g.record;
     const ids = S.players.map(p => p.id);
+    const online = !!c.online;
     const group = humans().length > 1;
+    const st = online && S.net ? S.net.st : null;
     c.totals = P.scoreRound(c.cells, ids, rec.categories);
     let pending = 0, askable = 0;
 
-    $('review-list').innerHTML = rec.categories.map(k => `<div class="rv"><h3>${M.iconSvg(k)}${esc(CAT[k].label)}</h3>${S.players.map((p, pi) => {
+    $('review-list').innerHTML = rec.categories.map((k, ci) => `<div class="rv"><h3>${M.iconSvg(k)}${esc(CAT[k].label)}</h3>${S.players.map((p, pi) => {
       const cell = c.cells[p.id][k];
       let tag, bad = false, extra = '';
-      if (cell.status === 'unknown') {
+      if (cell.status === 'unknown' && online) {
+        const t = st && st.tally.find(x => x.pi === pi && x.ci === ci);
+        if (!cell.verdict) {
+          pending++;
+          tag = t ? `nije u rječniku · za ${t.yes.length}, protiv ${t.no.length}` : 'nije u rječniku';
+          if (st && pi === st.myIdx) extra += '<span class="rv-tag">Tvoja riječ – glasaju ostali.</span>';
+          else if (t) {
+            extra += `<span class="vote" data-p="${esc(p.id)}" data-k="${k}">` +
+              `<button type="button" data-v="accepted" aria-pressed="${t.mine === 1}">Prihvati</button>` +
+              `<button type="button" data-v="rejected" aria-pressed="${t.mine === 0}">Odbij</button></span>`;
+          }
+        } else {
+          tag = `${cell.verdict === 'accepted' ? 'prihvaćeno' : 'odbijeno'} · ${JUDGE[cell.judge] || ''}`;
+          bad = cell.verdict === 'rejected';
+        }
+        if (cell.hint) extra += `<span class="rv-tag">U rječniku je pod: ${esc(CAT[cell.hint].label)}</span>`;
+      } else if (cell.status === 'unknown') {
         if (cell.judge !== 'ai') askable++;
         if (!cell.verdict) {
           pending++;
@@ -746,6 +801,10 @@
         tag = STATUS[cell.status];
         bad = cell.status === 'invalid' || cell.status === 'wrong-letter';
         if (cell.status === 'valid' && cell.canonical && cell.canonical !== cell.text) tag += `: ${cell.canonical}`;
+        // Riječ koju je igra ovom igraču prije pokazala (nakon runde ili u bazi), a nije je znao od prije.
+        if (cell.status === 'valid' && cell.canonical && !p.bot && !p.net && learnedNow(p.id, k + '|' + cell.canonical, c.at)) {
+          extra += '<span class="rv-tag learned">naučeno kroz igru</span>';
+        }
       }
       const pts = cell.points || 0;
       return `<div class="rv-row" style="--pc:${COLORS[pi]}"><span class="rv-who">${esc(p.name)}</span><span class="pts p${pts}" aria-label="${pts} bodova">${pts}</span>` +
@@ -757,11 +816,26 @@
       `<div style="--pc:${COLORS[i]}"><span class="nm">${esc(p.name)}<br><span class="muted">ukupno ${rec.totals[p.id] + c.totals[p.id]}</span></span>` +
       `<b>+${c.totals[p.id]}</b></div>`).join('');
     $('review-total').classList.toggle('many', S.players.length > 3);
-    $('review-pending').textContent = pending
-      ? `Još ${pending} ${plural(pending, 'sporna riječ čeka', 'sporne riječi čekaju', 'spornih riječi čeka')} odluku ostalih igrača.`
-      : '';
-    $('review-next').disabled = pending > 0;
-    $('review-ai').hidden = !(S.ai && askable > 0);
+    if (online) {
+      const g = st && st.g, host = st && st.isHost, last = g && g.n >= g.nr;
+      const hostName = st && st.host ? st.host.name : 'domaćin';
+      if (g && g.ph === 'review') {
+        $('review-pending').textContent = `Još ${pending} ${plural(pending, 'sporna riječ čeka', 'sporne riječi čekaju', 'spornih riječi čeka')} glasanje.` +
+          (host ? ' Glasanje možeš i zaključiti: neriješeno odlučuje sudac računalo.' : ` Kad svi glasaju (ili ${hostName} zaključi glasanje), vide se konačni bodovi.`);
+        $('review-next').textContent = host ? 'Zaključi glasanje' : 'Glasanje u tijeku';
+      } else {
+        $('review-pending').textContent = host ? '' : `Sljedeću rundu pokreće ${hostName}.`;
+        $('review-next').textContent = host ? (last ? 'Završi igru' : 'Sljedeća runda') : 'Čeka se domaćin';
+      }
+      $('review-next').disabled = !host;
+      $('review-ai').hidden = true;
+    } else {
+      $('review-pending').textContent = pending
+        ? `Još ${pending} ${plural(pending, 'sporna riječ čeka', 'sporne riječi čekaju', 'spornih riječi čeka')} odluku ostalih igrača.`
+        : '';
+      $('review-next').disabled = pending > 0;
+      $('review-ai').hidden = !(S.ai && askable > 0);
+    }
 
     const points = {};
     for (const p of S.players) {
@@ -780,26 +854,46 @@
     const b = e.target.closest('.vote button');
     if (!b) return;
     const v = b.parentElement;
+    if (S.game.online && S.net) {
+      const pi = S.players.findIndex(p => p.id === v.dataset.p);
+      const ci = S.game.record.categories.indexOf(v.dataset.k);
+      const val = b.dataset.v === 'accepted' ? 1 : 0;
+      S.net.voteFocus = { p: v.dataset.p, k: v.dataset.k, v: b.dataset.v };
+      S.net.session.vote(S.game.cur.r, pi, ci, b.getAttribute('aria-pressed') === 'true' ? null : val);
+      return;
+    }
     const cell = S.game.cur.cells[v.dataset.p][v.dataset.k];
     cell.verdict = b.dataset.v;
     cell.judge = 'protivnik';
     renderReview({ p: v.dataset.p, k: v.dataset.k, v: b.dataset.v });
   });
 
-  $('review-next').addEventListener('click', () => {
-    const g = S.game, c = g.cur, rec = g.record;
+  /** Sažetak ćelija za spremanje u statistiku. */
+  function compactCells(cellsById, cats) {
     const cells = {};
-    for (const id of Object.keys(c.cells)) {
+    for (const id of Object.keys(cellsById)) {
       cells[id] = {};
-      for (const k of rec.categories) {
-        const x = c.cells[id][k];
+      for (const k of cats) {
+        const x = cellsById[id][k];
         const out = { text: x.text, status: x.status, points: x.points || 0, group: x.group };
         if (x.canonical) out.canonical = x.canonical;
         if (x.verdict) { out.verdict = x.verdict; out.judge = x.judge; }
         cells[id][k] = out;
       }
     }
-    rec.rounds.push({ letter: c.letter, stopBy: c.stopBy, stops: c.stops, timeMs: c.timeMs, fillMs: c.fillMs, cells, totals: c.totals });
+    return cells;
+  }
+
+  $('review-next').addEventListener('click', () => {
+    if (S.game && S.game.online) {
+      const st = S.net && S.net.session.state;
+      if (!st || !st.isHost || !st.g) return;
+      if (st.g.ph === 'review') S.net.session.finalize(); else if (st.g.ph === 'score') S.net.session.next();
+      return;
+    }
+    const g = S.game, c = g.cur, rec = g.record;
+    const cells = compactCells(c.cells, rec.categories);
+    rec.rounds.push({ letter: c.letter, stopBy: c.stopBy, stops: c.stops, timeMs: c.timeMs, fillMs: c.fillMs, cells, totals: c.totals, at: c.at });
     for (const id of Object.keys(c.totals)) rec.totals[id] += c.totals[id];
     g.idx++;
     nextRound();
@@ -878,7 +972,18 @@
     const ranked = ranking(rec);
     const top = ranked.filter(r => r.place === 1);
     rec.winner = top.length === 1 ? top[0].p.id : null;
+    // Naučene riječi: točno napisane nakon što ih je igra prije pokazala tom igraču.
+    rec.learned = {};
+    const learnedNames = [];
+    for (const p of humans()) {
+      const list = C.learnedIn(rec, p.id, seenOf(p.id), usedBefore(p.id));
+      if (!list.length) continue;
+      rec.learned[p.id] = list;
+      list.forEach(key => learnedNames.push(`${key.split('|')[1]}${humans().length > 1 ? ` (${p.name})` : ''}`));
+    }
     store.addGame(rec);
+    $('final-learned').hidden = !learnedNames.length;
+    $('final-learned').textContent = learnedNames.length ? `Naučeno kroz igru: ${learnedNames.join(', ')}` : '';
 
     $('final-title').textContent = top.length === 1 ? `Pobjeda: ${top[0].p.name}!`
       : rec.players.length === 2 ? 'Neriješeno!' : `Prvo mjesto dijele: ${joinNames(top.map(r => r.p.name))}`;
@@ -899,8 +1004,9 @@
     $('final-rounds').innerHTML = rec.rounds.map(r =>
       `<div><b>${esc(r.letter)}</b>${rec.players.map(p => r.totals[p.id]).join(' : ')}</div>`).join('');
     $('final-saved').textContent = store.isPersistent()
-      ? 'Igra je spremljena; statistika svakog prijavljenog igrača je ažurirana.'
+      ? (S.net ? 'Igra je spremljena u tvoju statistiku na ovom uređaju.' : 'Igra je spremljena; statistika svakog prijavljenog igrača je ažurirana.')
       : 'Statistika vrijedi dok je stranica otvorena (pohrana preglednika nije dostupna).';
+    $('rematch').textContent = S.net ? 'Natrag u sobu' : 'Revanš';
     S.game = null;
     show('s-final');
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -908,7 +1014,12 @@
     }));
   }
 
-  $('rematch').addEventListener('click', () => startGame());
+  $('rematch').addEventListener('click', () => {
+    if (!S.net) return startGame();
+    S.net.atFinal = false;
+    if (S.net.isHost) S.net.session.toLobby();
+    onNet(S.net.session.state, null);
+  });
   $('final-menu').addEventListener('click', () => openMenu());
   $('final-stats').addEventListener('click', () => openStats('final'));
 
@@ -956,7 +1067,10 @@
         [st.fastestCategory ? label(st.fastestCategory) : '–', 'najbrže pronalaziš'],
         [st.validRate + '%', 'točnih odgovora'],
         [st.distinctWords, 'različitih riječi']
-      ].concat(st.bigGames ? [[st.bigGames, 'igara s 3 ili više igrača']] : [])) +
+      ].concat(st.bigGames ? [[st.bigGames, 'igara s 3 ili više igrača']] : [])
+        .concat([[st.learned, plural(st.learned, 'riječ naučena kroz igru', 'riječi naučene kroz igru', 'riječi naučenih kroz igru')]])) +
+      (st.learnedWords.length ? sec('Naučeno kroz igru', 'Riječi koje je igra pokazala nakon runde, a poslije su točno upisane u igri.',
+        `<div class="wchips">${st.learnedWords.map(w => `<span class="wchip mine">${esc(w.word)} <small>${esc(label(w.category))}</small></span>`).join('')}</div>`) : '') +
       sec('Kategorije', 'Prosjek bodova po kategoriji (najviše 15) i koliko ti u prosjeku treba da pronađeš riječ.',
         `<div class="bars">${cats.map((c, i) =>
           `<div class="bar-row${i === 0 ? ' best' : ''}"><span>${M.iconSvg(c.key)}${esc(label(c.key))}</span>` +
@@ -994,12 +1108,726 @@
   $('rules-back').addEventListener('click', () => {
     if (S.rulesBack === 's-menu') openMenu();
     else if (S.rulesBack === 's-setup') openSetup();
-    else show(S.rulesBack);
+    else if (S.rulesBack === 's-online') {
+      show('s-online');
+      if (S.net) { S.net.keys.lobby = null; onNet(S.net.session.state, null); }
+    } else show(S.rulesBack);
   });
+
+  // ---------- Učenje: baza odgovora i zanimljivosti ----------
+  const LEARN_SHOW = 6;     // koliko prijedloga po kategoriji odmah nakon runde
+  const AI_FACTS_MAX = 300;
+  const seenCache = {};
+
+  /** "kategorija|riječ" → kad je riječ prvi put prikazana tom igraču (nakon runde ili u bazi). */
+  function seenOf(pid) {
+    if (!seenCache[pid]) seenCache[pid] = Object.assign({}, store.getPref('seen.' + pid, {}) || {});
+    return seenCache[pid];
+  }
+  function markSeen(pids, keys) {
+    if (!keys.length) return;
+    const now = Date.now();
+    for (const pid of pids) {
+      const seen = seenOf(pid);
+      let changed = false;
+      for (const key of keys) if (!seen[key]) { seen[key] = now; changed = true; }
+      if (changed) store.setPref('seen.' + pid, seen);
+    }
+  }
+  /** Kad je igrač koju riječ prvi put točno napisao, u prijašnjim igrama. */
+  function usedBefore(pid) { return C.firstUses(store.gamesFor(pid), pid); }
+
+  /** Je li ovo riječ koju je igra prije pokazala igraču, a nije je znao od prije? */
+  function learnedNow(pid, key, roundAt) {
+    const at = seenOf(pid)[key];
+    if (!at || at >= roundAt || !S.game) return false;
+    const cache = S.game.usedCache || (S.game.usedCache = {});
+    if (!cache[pid]) cache[pid] = usedBefore(pid);
+    const used = cache[pid][key];
+    return used == null || used > at;
+  }
+
+  function factText(k, word) {
+    return C.factFor(k, word) || S.aiFacts[k + '|' + word] || null;
+  }
+  const isAiFact = (k, word) => !C.factFor(k, word) && !!S.aiFacts[k + '|' + word];
+
+  /** Riječ kao gumb: dodir otvara zanimljivost. Riječi igrača imaju točkice u bojama igrača. */
+  function wchip(k, word, pids) {
+    const fact = factText(k, word);
+    const names = pids ? pids.map(pid => byId(pid)).filter(Boolean).map(p => p.name) : [];
+    const dots = pids ? `<span class="dots">${pids.map(pid => `<i style="--pc:${colorOf(pid)}"></i>`).join('')}</span>` : '';
+    return `<button type="button" class="wchip${fact ? ' has-fact' : ''}${pids ? ' mine' : ''}" data-k="${k}" data-w="${esc(word)}"` +
+      `${names.length ? ` title="${esc(joinNames(names))}"` : ''}>${dots}${esc(word)}</button>`;
+  }
+
+  function factCard(k, word) {
+    const f = factText(k, word);
+    const head = `<b>${esc(word)}</b> <small class="muted">${esc(CAT[k].label)}</small>`;
+    if (f) {
+      return `<div class="fact-card">${head}<p>${esc(f)}</p>` +
+        (isAiFact(k, word) ? '<p class="ai-note">Napisao AI – može pogriješiti.</p>' : '') + '</div>';
+    }
+    return `<div class="fact-card none">${head}<p>Za ovu riječ još nemamo zanimljivost.` +
+      (S.ai ? ` <button type="button" class="link" data-ai-k="${k}" data-ai-w="${esc(word)}">Pitaj AI</button>` : '') + '</p></div>';
+  }
+
+  /** Model panela nakon runde: što su igrači napisali i što se još moglo. */
+  function learnModel(letter, cats, cellsById) {
+    const rows = {};
+    for (const k of cats) {
+      const written = [];
+      for (const p of S.players) {
+        const cell = cellsById[p.id] && cellsById[p.id][k];
+        if (!cell || cell.status !== 'valid' || !cell.canonical) continue;
+        let w = written.find(x => x.word === cell.canonical);
+        if (!w) written.push(w = { word: cell.canonical, pids: [] });
+        w.pids.push(p.id);
+      }
+      const sug = C.suggest(k, P.candidates(index, k, letter), new Set(written.map(w => w.word)), 999);
+      rows[k] = { written, rest: sug.words, open: false };
+    }
+    return rows;
+  }
+
+  function learnRow(k, row, letter) {
+    const total = row.written.length + row.rest.length;
+    const shown = row.open ? row.rest : row.rest.slice(0, LEARN_SHOW);
+    const more = row.rest.length - shown.length;
+    const chips = row.written.map(w => wchip(k, w.word, w.pids)).concat(shown.map(w => wchip(k, w)));
+    if (more > 0) chips.push(`<button type="button" class="wchip more" data-more="${k}" aria-label="Pokaži još ${more}">+${more}</button>`);
+    return `<div class="learn-row" data-k="${k}"><h3>${M.iconSvg(k)}${esc(CAT[k].label)}` +
+      `<small>${total ? `u bazi ${total} na ${esc(letter)}` : 'u bazi nema riječi na ovo slovo'}</small></h3>` +
+      (chips.length ? `<div class="wchips">${chips.join('')}</div>` : '') + '<div class="fact-slot"></div></div>';
+  }
+
+  /** Označi kao viđeno sve što je prikazano, osim riječi koje je taj igrač sam napisao. */
+  function seeRow(k, row) {
+    const shown = row.open ? row.rest : row.rest.slice(0, LEARN_SHOW);
+    for (const p of humans()) {
+      const keys = shown.map(w => k + '|' + w)
+        .concat(row.written.filter(w => !w.pids.includes(p.id)).map(w => k + '|' + w.word));
+      markSeen([p.id], keys);
+    }
+  }
+
+  function renderLearn(letter, cats, cellsById, key) {
+    if (S.learnKey === key) return;
+    S.learnKey = key;
+    S.learn = { letter, rows: learnModel(letter, cats, cellsById) };
+    $('learn-letter').textContent = letter;
+    $('learn-list').innerHTML = cats.map(k => learnRow(k, S.learn.rows[k], letter)).join('');
+    cats.forEach(k => seeRow(k, S.learn.rows[k]));
+    showFeature();
+  }
+
+  /** Istaknuta zanimljivost: nasumična riječ iz panela koja ima zanimljivost. */
+  function showFeature() {
+    const L = S.learn;
+    const pool = [];
+    for (const [k, row] of Object.entries(L.rows)) {
+      row.written.forEach(w => { if (C.factFor(k, w.word)) pool.push([k, w.word]); });
+      row.rest.forEach(w => { if (C.factFor(k, w)) pool.push([k, w]); });
+    }
+    const box = $('learn-feature');
+    if (!pool.length) { box.innerHTML = ''; return; }
+    const others = pool.filter(([k, w]) => !L.feature || L.feature[0] !== k || L.feature[1] !== w);
+    const [k, w] = (others.length ? others : pool)[Math.floor(Math.random() * (others.length || pool.length))];
+    L.feature = [k, w];
+    box.innerHTML = `<div class="fact-feature"><p class="kicker">★ Zanimljivost · ${esc(CAT[k].label)}</p>` +
+      `<p><b>${esc(w)}</b> ${esc(C.factFor(k, w))}</p>` +
+      (pool.length > 1 ? '<button type="button" class="link" id="learn-another">Još jedna</button>' : '') + '</div>';
+    markSeen(humans().map(p => p.id), [k + '|' + w]);
+  }
+
+  async function askAiFact(k, word, slot) {
+    if (!S.ai) return;
+    slot.innerHTML = `<div class="fact-card"><b>${esc(word)}</b><p>AI traži zanimljivost…</p></div>`;
+    const prompt = [
+      'U igri "Grad, Država, Selo" igrač uči nove pojmove.',
+      `Napiši jednu kratku, provjerljivu zanimljivost na hrvatskom (najviše 25 riječi) o pojmu "${word}" iz kategorije "${CAT[k].label}".`,
+      'Ako pojam ne poznaješ ili nisi siguran u činjenicu, vrati praznu zanimljivost.',
+      'Vrati samo JSON: {"zanimljivost":"..."}'
+    ].join('\n');
+    try {
+      const out = await S.ai.json(prompt, { modelTier: 'default' });
+      const text = String((out && out.zanimljivost) || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+      if (!text) {
+        slot.innerHTML = `<div class="fact-card none"><b>${esc(word)}</b><p>AI ne zna ništa pouzdano o ovoj riječi.</p></div>`;
+        return;
+      }
+      S.aiFacts[k + '|' + word] = text;
+      const keys = Object.keys(S.aiFacts);
+      if (keys.length > AI_FACTS_MAX) keys.slice(0, keys.length - AI_FACTS_MAX).forEach(x => delete S.aiFacts[x]);
+      store.setPref('aiFacts', S.aiFacts);
+      slot.innerHTML = factCard(k, word);
+      document.querySelectorAll(`.wchip[data-k="${k}"][data-w="${sel(word)}"]`).forEach(b => b.classList.add('has-fact'));
+    } catch (err) {
+      if (err && err.code === 'not_granted') S.ai = null;
+      slot.innerHTML = `<div class="fact-card none"><b>${esc(word)}</b><p>${err && err.code === 'rate_limited'
+        ? 'AI je trenutno zauzet – pokušaj malo kasnije.' : 'AI trenutno nije dostupan.'}</p></div>`;
+    }
+  }
+
+  /** Dodir na riječ: zanimljivost ispod reda (ponovni dodir je zatvara). */
+  function onLearnClick(e, inBaza) {
+    const ai = e.target.closest('[data-ai-k]');
+    if (ai) { askAiFact(ai.dataset.aiK, ai.dataset.aiW, ai.closest('.fact-slot')); return; }
+    const more = e.target.closest('[data-more]');
+    if (more && !inBaza && S.learn) {
+      const k = more.dataset.more, row = S.learn.rows[k];
+      row.open = true;
+      const el = more.closest('.learn-row');
+      el.outerHTML = learnRow(k, row, S.learn.letter);
+      seeRow(k, row);
+      const again = document.querySelector(`#learn-list .learn-row[data-k="${k}"] .wchip:not(.mine)`);
+      if (again) again.focus();
+      return;
+    }
+    const chip = e.target.closest('.wchip[data-w]');
+    if (!chip) return;
+    const slot = chip.closest('.learn-row').querySelector('.fact-slot');
+    const k = chip.dataset.k, word = chip.dataset.w;
+    const open = chip.getAttribute('aria-expanded') === 'true';
+    chip.closest('.learn-row').querySelectorAll('.wchip[aria-expanded]').forEach(b => b.removeAttribute('aria-expanded'));
+    if (open) { slot.innerHTML = ''; return; }
+    chip.setAttribute('aria-expanded', 'true');
+    slot.innerHTML = factCard(k, word);
+    if (S.me) markSeen(inBaza ? [S.me.id] : humans().map(p => p.id), [k + '|' + word]);
+  }
+  $('learn-list').addEventListener('click', e => onLearnClick(e, false));
+  $('learn-feature').addEventListener('click', e => { if (e.target.id === 'learn-another') showFeature(); });
+
+  // ---------- Baza odgovora ----------
+  function openBaza() {
+    const cur = document.querySelector('.screen:not([hidden])');
+    S.bazaBack = cur ? cur.id : 's-menu';
+    show('s-baza');
+    renderBaza();
+  }
+
+  function renderBaza() {
+    const L = S.bazaLetter;
+    const letters = ALPHABET.filter(x => ALL_LETTERS.includes(x));
+    $('baza-letters').innerHTML = letters.map(x =>
+      `<button type="button" data-l="${esc(x)}" aria-pressed="${x === L}">${esc(x)}</button>`).join('');
+    $('baza-cats').innerHTML = `<button type="button" class="chip" data-c="all" aria-pressed="${S.bazaCat === 'all'}">Sve kategorije</button>` +
+      R.CATEGORIES.map(c => `<button type="button" class="chip" data-c="${c.key}" aria-pressed="${S.bazaCat === c.key}">${M.iconSvg(c.key)}${esc(c.label)}</button>`).join('');
+    const single = S.bazaCat !== 'all';
+    const cats = single ? [S.bazaCat] : R.CATEGORIES.map(c => c.key);
+    let words = 0, facts = 0;
+    const seen = [];
+    const html = cats.map(k => {
+      const all = P.candidates(index, k, L).sort((a, b) => a.localeCompare(b, 'hr'));
+      const withFact = all.filter(w => factText(k, w));
+      words += all.length;
+      facts += withFact.length;
+      if (!all.length) return single ? `<p class="muted">U bazi nema riječi za kategoriju ${esc(CAT[k].label)} na slovo ${esc(L)}.</p>` : '';
+      if (!single) {
+        return `<div class="learn-row" data-k="${k}"><h3>${M.iconSvg(k)}${esc(CAT[k].label)}<small>${all.length}</small></h3>` +
+          `<div class="wchips">${all.map(w => wchip(k, w)).join('')}</div><div class="fact-slot"></div></div>`;
+      }
+      // Jedna kategorija: zanimljivosti odmah vidljive, ostale riječi kao gumbi.
+      withFact.forEach(w => seen.push(k + '|' + w));
+      const rest = all.filter(w => !factText(k, w));
+      return (withFact.length ? `<ul class="fact-list">${withFact.map(w =>
+        `<li><b>${esc(w)}</b> ${esc(factText(k, w))}${isAiFact(k, w) ? ' <small class="ai-note">(AI)</small>' : ''}</li>`).join('')}</ul>` : '') +
+        (rest.length ? `<div class="learn-row" data-k="${k}"><h3>${withFact.length ? 'Ostale riječi' : 'Riječi'}<small>${rest.length}</small></h3>` +
+          `<div class="wchips">${rest.map(w => wchip(k, w)).join('')}</div><div class="fact-slot"></div></div>` : '');
+    }).join('');
+    $('baza-list').innerHTML = html || `<p class="muted">Nema riječi na slovo ${esc(L)}.</p>`;
+    $('baza-count').textContent = `Slovo ${L}: ${words} ${plural(words, 'riječ', 'riječi', 'riječi')} u bazi, ` +
+      `${facts} ${plural(facts, 'sa zanimljivošću', 'sa zanimljivošću', 'sa zanimljivošću')}.`;
+    if (S.me) markSeen([S.me.id], seen);
+  }
+
+  $('baza-letters').addEventListener('click', e => {
+    const b = e.target.closest('[data-l]');
+    if (!b) return;
+    S.bazaLetter = b.dataset.l;
+    renderBaza();
+    const again = document.querySelector(`#baza-letters [data-l="${sel(S.bazaLetter)}"]`);
+    if (again) again.focus();
+  });
+  $('baza-cats').addEventListener('click', e => {
+    const b = e.target.closest('[data-c]');
+    if (!b) return;
+    S.bazaCat = b.dataset.c;
+    renderBaza();
+    const again = document.querySelector(`#baza-cats [data-c="${S.bazaCat}"]`);
+    if (again) again.focus();
+  });
+  $('baza-list').addEventListener('click', e => onLearnClick(e, true));
+  $('baza-back').addEventListener('click', () => {
+    if (S.bazaBack === 's-final') show('s-final'); else openMenu();
+  });
+
+  // ---------- Online soba: svatko na svom mobitelu ----------
+  S.roomP = window.claude && typeof window.claude.use === 'function'
+    ? Promise.resolve().then(() => window.claude.use('room')).then(ns => ns || null, () => null)
+    : Promise.resolve(null);
+  S.roomP.then(ns => {
+    S.roomNs = ns;
+    if (!$('s-online').hidden && !S.net) renderOnlineStart();
+  });
+
+  function openOnline() {
+    stopTimer();
+    if (!S.me) return openLogin(0);
+    if (S.net) leaveOnline();
+    S.game = null;
+    S.players = [S.me];
+    $('on-start').hidden = false;
+    $('on-lobby').hidden = true;
+    $('on-title').textContent = 'Svatko na svom mobitelu';
+    $('on-msg').textContent = '';
+    const last = store.getPref('lastRoom', '');
+    $('on-code').value = typeof last === 'string' ? last.toUpperCase() : '';
+    renderOnlineStart();
+    show('s-online');
+  }
+
+  function renderOnlineStart() {
+    const off = S.roomNs === null;
+    $('on-create').disabled = off;
+    $('on-join').disabled = off;
+    $('on-code').disabled = off;
+    $('on-note').textContent = S.roomNs === undefined
+      ? 'Provjeravam može li se s ovog uređaja igrati online…'
+      : off ? 'Online soba radi kad je igra otvorena unutar Claudea: svi igrači moraju biti prijavljeni u Claude i otvoriti isti link igre. Ovdje možeš igrati protiv računala ili u društvu na jednom uređaju.'
+        : 'Svi igrači trebaju biti prijavljeni u Claude i otvoriti isti link igre.';
+  }
+
+  async function enterRoom(code, isHost) {
+    if (S.joining) return;
+    S.joining = true;
+    $('on-msg').textContent = isHost ? 'Otvaram sobu…' : 'Ulazim u sobu…';
+    try {
+      const ns = S.roomNs === undefined ? await S.roomP : S.roomNs;
+      if (!ns) { renderOnlineStart(); $('on-msg').textContent = 'Online soba ovdje nije dostupna.'; return; }
+      const room = await ns.join(SB.roomName(code));
+      if ($('s-online').hidden || S.net) { room.leave(); return; }
+      const st = S.settings;
+      const session = SB.createSession({
+        room, name: S.me.name, isHost, code, P, index, judge: B.judge,
+        cats: R.CATEGORIES.map(c => c.key), letters: ALL_LETTERS,
+        pool: hard => P.STANDARD_LETTERS.concat(hard ? P.HARD_LETTERS : []),
+        settings: { cats: st.categories, nr: st.rounds, sec: st.roundTime, hard: st.hard }
+      });
+      const net = { session, room, code, isHost, st: null, atFinal: false, gid: null, doneId: null, flashing: false, keys: {}, voteFocus: null };
+      S.net = net;
+      if (!isHost) store.setPref('lastRoom', code);
+      session.onChange((state, info) => { if (S.net === net) onNet(state, info); });
+      $('on-msg').textContent = '';
+      onNet(session.state, null);
+    } catch (e) {
+      $('on-msg').textContent = e && e.code === 'limit_reached' ? 'Previše otvorenih soba – pokušaj ponovno za koju sekundu.'
+        : e && e.code === 'not_permitted' ? 'S ovog uređaja ne možeš ući u online sobu.'
+          : 'Spajanje nije uspjelo. Pokušaj ponovno.';
+    } finally {
+      S.joining = false;
+    }
+  }
+
+  function leaveOnline() {
+    const net = S.net;
+    if (!net) return;
+    S.net = null;
+    net.session.leave();
+    stopTimer();
+    $('overlay').hidden = true;
+    S.game = null;
+    S.players = S.me ? [S.me] : [];
+  }
+
+  $('on-create').addEventListener('click', () => enterRoom(SB.makeCode(), true));
+  $('on-code').addEventListener('input', e => {
+    e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, SB.CODE_LEN);
+  });
+  $('on-join-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const code = SB.normCode($('on-code').value);
+    if (!code) { $('on-msg').textContent = 'Kod sobe ima 4 znaka – slova i brojke koje ti je poslao domaćin.'; return; }
+    enterRoom(code, false);
+  });
+  $('on-back').addEventListener('click', () => openMenu());
+  $('on-leave').addEventListener('click', () => { leaveOnline(); openOnline(); });
+  $('wait-leave').addEventListener('click', () => { leaveOnline(); openOnline(); });
+  $('on-rules').addEventListener('click', () => openRules());
+  $('on-go').addEventListener('click', () => {
+    if (!S.net || !S.net.isHost) return;
+    if (!S.net.session.start()) $('on-status').textContent = 'Za igru trebaju barem 2 igrača u sobi i 3 kategorije.';
+  });
+
+  /** Sve promjene u sobi prolaze ovuda: odluči koji ekran treba pokazati. */
+  function onNet(st, info) {
+    const net = S.net;
+    if (!net) return;
+    net.st = st;
+    if (info && info.error) toast('Veza sa sobom zapinje – pokušavam ponovno…');
+    if (net.flashing) return;
+    const g = st.g;
+
+    // Isti kod već ima drugog domaćina (rijetko): otvori novu sobu.
+    if (net.isHost && st.ready && st.host && st.host.peer !== st.me && !S.game) {
+      S.net = null;
+      net.session.leave();
+      enterRoom(SB.makeCode(), true);
+      return;
+    }
+
+    if (!g || !g.ro || g.ph === 'lobby') {
+      // Domaćin se na trenutak izgubio usred igre: igra se nastavlja kad se vrati.
+      if (S.game && !g) { if (st.hostGone) showWait(st, 'host'); return; }
+      if (!net.atFinal) renderLobby(st);
+      return;
+    }
+    if (st.myIdx < 0) {
+      if (g.ph === 'end') { if (!net.atFinal) renderLobby(st); } else showWait(st, 'late');
+      return;
+    }
+    if (g.ph === 'end') {
+      if (net.doneId !== g.id) finishOnline(st);
+      else if (!net.atFinal) renderLobby(st);
+      return;
+    }
+    if (net.gid !== g.id || !S.game) newOnlineGame(st);
+    let c = S.game.cur;
+    if (g.ph === 'play' || g.ph === 'stop') {
+      if (!c || c.r !== g.r) return startOnlineRound(st);
+      if (c.submitted) return showWait(st, 'collect');
+      if (g.ph === 'stop' || st.stopBy) return endOnlineRound(st.stopBy ? 'stop' : 'time');
+      return updateOnlineRound(st);
+    }
+    // Usporedba (review: glasanje u tijeku, score: konačni bodovi).
+    if (!c || c.r !== g.r) c = newOnlineCur(st);
+    if (!c.submitted) { stopTimer(); c.submitted = true; }
+    showOnlineReview(st);
+  }
+
+  function renderLobby(st) {
+    const net = S.net, g = st.g;
+    stopTimer();
+    S.game = null;
+    S.players = [S.me];
+    const lobby = st.lobby;
+    const key = JSON.stringify([lobby, g, st.host, st.hostGone, st.connected, S.settings]);
+    const onScreen = !$('s-online').hidden && !$('on-lobby').hidden;
+    if (net.keys.lobby !== key || !onScreen) {
+      net.keys.lobby = key;
+      $('on-start').hidden = true;
+      $('on-lobby').hidden = false;
+      $('on-title').textContent = net.isHost ? 'Tvoja soba' : st.host ? `Soba: ${st.host.name}` : 'Online soba';
+      $('on-code-show').textContent = net.code.toUpperCase();
+      $('on-count').textContent = `(${lobby.length} od ${SB.MAX_PLAYERS})`;
+      $('on-players').innerHTML = lobby.map((p, i) => {
+        const tags = [p.host ? 'domaćin' : '', p.me ? 'ti' : '', p.guest ? 'gost' : '', i >= SB.MAX_PLAYERS ? 'čeka mjesto' : ''].filter(Boolean);
+        return `<div class="pl" style="--pc:${COLORS[i % COLORS.length]}"><span class="av">${esc(initial(p.name))}</span>` +
+          `<span class="nm">${esc(p.name)}<small>${esc(tags.join(' · ') || 'u sobi')}</small></span></div>`;
+      }).join('') || '<p class="muted">Spajam se…</p>';
+
+      const cats = net.isHost ? S.settings.categories : (g && g.cats.length ? g.cats : S.settings.categories);
+      M.create($('on-map'), {
+        categories: cats, labels: LABELS,
+        players: lobby.slice(0, SB.MAX_PLAYERS).map((p, i) => ({ id: p.peer, name: p.name, color: COLORS[i] }))
+      });
+
+      $('on-host-settings').hidden = !net.isHost;
+      $('on-guest-settings').hidden = net.isHost;
+      if (net.isHost) renderHostSettings();
+      else {
+        $('on-summary').textContent = g && g.cats.length
+          ? `${g.cats.map(k => LABELS[k]).join(', ')} · ${g.nr} ${plural(g.nr, 'runda', 'runde', 'rundi')} · ${g.sec} s po rundi` +
+            (g.hard ? ' · i teška slova' : '')
+          : 'Domaćin još bira postavke.';
+      }
+
+      const n = Math.min(lobby.length, SB.MAX_PLAYERS);
+      const nc = S.settings.categories.length;
+      let status;
+      if (!st.connected) status = 'Veza se obnavlja…';
+      else if (!net.isHost && !st.host) {
+        status = st.hostGone
+          ? `U sobi ${net.code.toUpperCase()} nema domaćina. Provjeri kod ili zamoli domaćina da napravi novu sobu.`
+          : 'Čekam domaćina…';
+      } else if (net.isHost) {
+        status = n < 2 ? 'Čekamo igrače. Pošalji im kod sobe.'
+          : nc < 3 ? 'Odaberi barem 3 kategorije.'
+            : `U sobi ${plural(n, 'je', 'su', 'je')} ${n} ${plural(n, 'igrač', 'igrača', 'igrača')}. Kad su svi tu, pokreni igru.`;
+      } else status = `Čekamo da ${st.host.name} pokrene igru.`;
+      if (lobby.length > SB.MAX_PLAYERS) status += ` U igri može biti najviše ${SB.MAX_PLAYERS} igrača.`;
+      $('on-status').textContent = status;
+      $('on-go').hidden = !net.isHost;
+      $('on-go').disabled = n < 2 || nc < 3;
+    }
+    // Pravilnik otvoren iz sobe ostaje otvoren dok ga igrač sam ne zatvori.
+    if (!$('s-rules').hidden) return;
+    if (!onScreen) show('s-online');
+  }
+
+  function renderHostSettings() {
+    const st = S.settings;
+    $('on-cats').innerHTML = R.CATEGORIES.map(c =>
+      `<button type="button" class="chip" data-k="${c.key}" aria-pressed="${st.categories.includes(c.key)}">${M.iconSvg(c.key)}${esc(c.label)}</button>`).join('');
+    const nc = st.categories.length;
+    $('on-cat-count').textContent = `(${nc} ${plural(nc, 'odabrana', 'odabrane', 'odabranih')})`;
+    seg('on-rounds', [[3, '3'], [5, '5'], [7, '7'], [10, '10']], st.rounds, v => { st.rounds = +v; hostConfigure('on-rounds', v); });
+    seg('on-time', [[60, '60 s'], [90, '90 s'], [120, '2 min'], [180, '3 min']], st.roundTime, v => { st.roundTime = +v; hostConfigure('on-time', v); });
+    $('on-hard').checked = st.hard;
+  }
+
+  function hostConfigure(segId, v) {
+    const st = S.settings;
+    store.setPref('settings', st);
+    if (S.net && S.net.isHost) S.net.session.configure({ cats: st.categories, nr: st.rounds, sec: st.roundTime, hard: st.hard });
+    // Postavke se ponovno iscrtaju: fokus ostaje na odabranom gumbu.
+    const again = segId && document.querySelector(`#${segId} [data-v="${v}"]`);
+    if (again) again.focus();
+  }
+
+  $('on-cats').addEventListener('click', e => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    const k = b.dataset.k, list = S.settings.categories;
+    S.settings.categories = list.includes(k)
+      ? list.filter(x => x !== k)
+      : R.CATEGORIES.map(c => c.key).filter(x => x === k || list.includes(x));
+    hostConfigure();
+    const again = document.querySelector(`#on-cats [data-k="${k}"]`);
+    if (again) again.focus();
+  });
+  $('on-hard').addEventListener('change', e => { S.settings.hard = e.target.checked; hostConfigure(); });
+
+  /** Čekanje: poslani odgovori, igra je počela bez tebe ili se domaćin izgubio. */
+  function showWait(st, mode) {
+    const net = S.net, g = st.g;
+    const key = JSON.stringify([mode, g && g.ph, g && g.r, st.roster.map(r => [r.online, r.submitted, r.found.length]), st.lobby.length]);
+    if (net.keys.wait === key && !$('s-wait').hidden) return;
+    net.keys.wait = key;
+    if (mode !== 'collect') stopTimer();
+    const people = mode === 'late' ? g.ro.map(([peer, name], i) => ({ id: peer, name, i })) : S.players.map((p, i) => ({ id: p.id, name: p.name, i }));
+    if (mode === 'collect') {
+      $('wait-kicker').textContent = `Runda ${g.n} od ${g.nr} · slovo ${g.L}`;
+      $('wait-title').textContent = 'Odgovori su poslani';
+      $('wait-text').textContent = 'Čekamo odgovore ostalih – najviše nekoliko sekundi. Zatim slijedi usporedba.';
+    } else if (mode === 'late') {
+      $('wait-kicker').textContent = `Online soba ${net.code.toUpperCase()}`;
+      $('wait-title').textContent = 'Igra je već u tijeku';
+      $('wait-text').textContent = `Igra je počela prije tvog ulaska u sobu (runda ${g.n} od ${g.nr}). Ostani u sobi i uključit ćeš se u sljedeću igru.`;
+    } else {
+      $('wait-kicker').textContent = `Online soba ${net.code.toUpperCase()}`;
+      $('wait-title').textContent = 'Domaćin se ne javlja';
+      $('wait-text').textContent = 'Bez domaćina igra ne može dalje. Ako se vrati u sobu, igra se nastavlja; inače izađi iz sobe.';
+    }
+    $('wait-list').innerHTML = people.map(p => {
+      const r = st.roster[p.i];
+      const sub = !r ? '' : !r.online ? 'nije u sobi' : mode === 'collect' ? (r.submitted ? 'predano ✓' : 'šalje…')
+        : `${g.tot[p.i]} ${plural(g.tot[p.i], 'bod', 'boda', 'bodova')}`;
+      return `<div class="pl" style="--pc:${COLORS[p.i]}"><span class="av">${esc(initial(p.name))}</span>` +
+        `<span class="nm">${esc(p.name)}<small>${esc(sub)}</small></span></div>`;
+    }).join('');
+    if ($('s-wait').hidden) show('s-wait');
+    const map = M.create($('wait-map'), {
+      categories: g ? g.cats : S.settings.categories, labels: LABELS,
+      players: people.map(p => ({ id: p.id, name: p.name, color: COLORS[p.i] }))
+    });
+    if (g && (g.ph === 'play' || g.ph === 'stop')) {
+      people.forEach(p => { const r = st.roster[p.i]; if (r) r.found.forEach(ci => map.found(p.id, g.cats[ci], true)); });
+    }
+  }
+
+  function newOnlineGame(st) {
+    const net = S.net, g = st.g;
+    net.gid = g.id;
+    net.atFinal = false;
+    net.keys = {};
+    S.learnKey = null;
+    S.players = g.ro.map(([peer, name], i) => (i === st.myIdx
+      ? Object.assign({}, S.me, { peer })
+      : { id: 'net:' + (P.normalize(name) || i), key: null, name, bot: false, net: true, peer }));
+    const players = S.players.map(p => ({ id: p.id, name: p.name, bot: false }));
+    S.game = {
+      online: true,
+      pool: P.STANDARD_LETTERS.concat(g.hard ? P.HARD_LETTERS : []),
+      used: [], idx: 0, cur: null, roundsByR: {},
+      record: {
+        id: 'o' + g.id + Date.now().toString(36),
+        playedAt: null, mode: 'online', room: net.code, botLevel: null,
+        categories: g.cats.slice(), roundCount: g.nr, roundTime: g.sec,
+        players, rounds: [],
+        totals: Object.fromEntries(players.map(p => [p.id, 0])),
+        winner: null
+      }
+    };
+  }
+
+  function newOnlineCur(st) {
+    const g = st.g;
+    S.game.idx = g.n - 1;
+    S.game.used = g.hist.map(h => h[0]);
+    const c = S.game.cur = {
+      online: true, r: g.r, letter: g.L, limitMs: g.sec * 1000, deadline: st.deadline || Date.now(),
+      turn: 0, order: [st.myIdx], active: st.myIdx,
+      raw: {}, timeMs: {}, fillMs: {}, found: {}, events: [], stops: [], stopBy: null,
+      cells: null, totals: null, at: Date.now(), plans: {}, submitted: false, myFill: {}, myWords: []
+    };
+    S.players.forEach(p => { c.found[p.id] = {}; });
+    return c;
+  }
+
+  function startOnlineRound(st) {
+    const net = S.net, g = st.g;
+    stopTimer();
+    $('overlay').hidden = true;
+    const c = newOnlineCur(st);
+    c.turnLimit = Math.max(1000, c.deadline - Date.now());
+    const n = S.players.length;
+    renderRoundScreen(`Runda ${g.n} od ${g.nr} · soba ${net.code.toUpperCase()}`,
+      `Svi pišu istovremeno: ${n} ${plural(n, 'igrač', 'igrača', 'igrača')}`,
+      'Kvačice ostalih pojavljuju se uživo – riječi tek nakon STOP-a.');
+    revealLetter(c.letter, () => {
+      if (S.game && S.game.cur === c && !c.submitted) { beginClock(); if (S.net) onNet(S.net.st, null); }
+    });
+  }
+
+  function netSub(i) {
+    const st = S.net && S.net.st, r = st && st.roster[i];
+    if (S.game && i === S.game.cur.active) return 'ti';
+    if (!r) return '';
+    if (!r.online) return 'nije u sobi';
+    return r.submitted ? 'predano' : 'piše';
+  }
+
+  /** Kvačice ostalih igrača uživo (samo koja su polja popunjena, bez riječi). */
+  function updateOnlineRound(st) {
+    const c = S.game && S.game.cur;
+    if (!c || !S.map || $('s-round').hidden) return;
+    const cats = S.game.record.categories;
+    const hudKey = JSON.stringify(st.roster.map(r => [r.online, r.submitted]));
+    if (c.hudKey !== hudKey) { c.hudKey = hudKey; renderHud(); }
+    const el = c.t0 ? Math.round(performance.now() - c.t0) : 0;
+    st.roster.forEach((r, i) => {
+      if (i === c.active) return;
+      const p = S.players[i];
+      if (!p) return;
+      const now = new Set(r.found.map(ci => cats[ci]));
+      for (const k of cats) {
+        const had = c.found[p.id][k] != null;
+        if (now.has(k) && !had) { c.found[p.id][k] = el; markFound(p.id, k, true, shortName(p)); }
+        else if (!now.has(k) && had) { delete c.found[p.id][k]; markFound(p.id, k, false, null); }
+      }
+    });
+  }
+
+  /** Runda je gotova za ovaj mobitel: pošalji odgovore. */
+  function endOnlineRound(reason) {
+    const net = S.net, c = S.game && S.game.cur;
+    if (!net || !c || c.submitted) return;
+    const st = net.st;
+    stopTimer();
+    const elapsed = c.t0 ? Math.min(performance.now() - c.t0, c.turnLimit) : 0;
+    const me = S.players[c.active];
+    const cats = S.game.record.categories;
+    const words = cats.map(k => {
+      const input = $('in-' + k);
+      if (input) input.disabled = true;
+      return input ? input.value : '';
+    });
+    $('stop-btn').disabled = true;
+    c.myWords = words;
+    c.myFill = {};
+    cats.forEach((k, i) => {
+      if (words[i].trim()) c.myFill[k] = c.found[me.id][k] != null ? c.found[me.id][k] : Math.round(elapsed);
+    });
+    c.submitted = true;
+    if (reason === 'self') net.session.stop(c.r);
+    net.session.submit(c.r, words, Math.round(elapsed));
+    const who = st && st.stopBy && st.roster[st.stopBy.i];
+    const sign = reason === 'time' ? 'Vrijeme!' : 'STOP!';
+    const text = reason === 'self' ? 'Olovke dolje! Šaljem odgovore…'
+      : reason === 'time' ? 'Vrijeme je isteklo. Šaljem odgovore…'
+        : `Viče: ${who ? who.name : 'netko iz sobe'}. Olovke dolje!`;
+    net.flashing = true;
+    flash(sign, text, () => {
+      net.flashing = false;
+      if (S.net === net) onNet(net.session.state, null);
+    });
+  }
+
+  function showOnlineReview(st) {
+    const net = S.net, g = st.g, c = S.game.cur, rec = S.game.record;
+    if (!st.result) return;
+    c.letter = g.L;
+    c.cells = {};
+    S.players.forEach((p, i) => {
+      c.cells[p.id] = {};
+      rec.categories.forEach((k, ci) => { c.cells[p.id][k] = st.result.cells[i][ci]; });
+      rec.totals[p.id] = g.tot[i];
+      if (g.ms) c.timeMs[p.id] = g.ms[i];
+    });
+    c.stopBy = g.st && S.players[g.st[0]] ? S.players[g.st[0]].id : null;
+    c.stops = c.stopBy ? [c.stopBy] : [];
+    if (g.ph === 'score') recordOnlineRound(st);
+
+    const key = JSON.stringify([g.ph, g.r, g.dec, st.tally, st.isHost, st.host && st.host.name]);
+    const first = $('s-review').hidden || net.keys.reviewR !== g.r;
+    if (!first && net.keys.review === key) return;
+    net.keys.review = key;
+    if (first) {
+      net.keys.reviewR = g.r;
+      const who = c.stopBy ? byId(c.stopBy) : null;
+      $('review-round').textContent = `Runda ${g.n} od ${g.nr} · slovo ${g.L}`;
+      $('review-stop').textContent = who
+        ? `STOP: ${who.name}, nakon ${Math.round(g.st[1] / 1000)} s.`
+        : 'Nitko nije viknuo STOP – isteklo je vrijeme.';
+      $('ai-msg').textContent = '';
+      $('quit-review').textContent = 'Izađi iz sobe';
+      show('s-review');
+      S.reviewMap = M.create($('review-map'), { categories: rec.categories, labels: LABELS, players: mapPlayers(), pawns: false });
+    }
+    renderReview(net.voteFocus);
+    net.voteFocus = null;
+    renderLearn(g.L, rec.categories, c.cells, rec.id + ':' + g.r);
+  }
+
+  /** Konačni bodovi runde: zapis za statistiku na ovom mobitelu. */
+  function recordOnlineRound(st) {
+    const g = st.g, c = S.game.cur, rec = S.game.record;
+    const totals = {}, timeMs = {};
+    S.players.forEach((p, i) => {
+      totals[p.id] = st.result.totals[i];
+      if (g.ms) timeMs[p.id] = g.ms[i];
+    });
+    const me = S.players[st.myIdx];
+    S.game.roundsByR[g.r] = {
+      letter: g.L, stopBy: c.stopBy, stops: c.stops, timeMs,
+      fillMs: me ? { [me.id]: Object.assign({}, c.myFill) } : {},
+      cells: compactCells(c.cells, rec.categories), totals, at: c.at
+    };
+  }
+
+  function finishOnline(st) {
+    const net = S.net, g = st.g;
+    if (!S.game || net.gid !== g.id) newOnlineGame(st);
+    stopTimer();
+    net.doneId = g.id;
+    net.atFinal = true;
+    const rec = S.game.record;
+    const byR = S.game.roundsByR;
+    const done = Object.keys(byR).map(Number).sort((a, b) => a - b).map(r => byR[r]);
+    // Bodovi iz stanja igre vrijede za sve; runda koju ovaj mobitel nije vidio sprema se bez odgovora.
+    rec.rounds = g.hist.map(([L, pts]) => {
+      const totals = Object.fromEntries(S.players.map((p, i) => [p.id, pts[i]]));
+      const r = done.find(x => x.letter === L);
+      return r ? Object.assign({}, r, { totals }) : { letter: L, stopBy: null, stops: [], timeMs: {}, fillMs: {}, cells: {}, totals, at: 0 };
+    });
+    rec.totals = Object.fromEntries(S.players.map((p, i) => [p.id, g.tot[i]]));
+    finishGame();
+  }
 
   // ---------- Prekid igre ----------
   function armQuit(btn) {
-    const label = btn.textContent;
+    let label = btn.textContent;
     let armed = null;
     btn.addEventListener('click', () => {
       if (armed) {
@@ -1007,10 +1835,11 @@
         armed = null;
         btn.textContent = label;
         stopTimer();
-        openMenu();
+        if (S.net) { leaveOnline(); openOnline(); } else openMenu();
         return;
       }
-      btn.textContent = 'Sigurno? Dodirni ponovno – igra se neće spremiti';
+      label = btn.textContent;
+      btn.textContent = S.net ? 'Sigurno? Dodirni ponovno – izlaziš iz sobe' : 'Sigurno? Dodirni ponovno – igra se neće spremiti';
       armed = setTimeout(() => { armed = null; btn.textContent = label; }, 3500);
     });
   }

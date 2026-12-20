@@ -27,7 +27,8 @@
       categories: {}, letters: {}, bestCategory: null, worstCategory: null, fastestCategory: null, slowestCategory: null,
       bestLetter: null, worstLetter: null,
       topWords: [], distinctWords: 0, longestWord: '',
-      opponents: [], recent: [], places: {}, bigGames: 0
+      opponents: [], recent: [], places: {}, bigGames: 0,
+      learned: 0, learnedWords: []
     };
   }
 
@@ -44,6 +45,7 @@
 
     const words = new Map();
     const opponents = new Map();
+    const learned = new Map(); // "kategorija|riječ" → { category, word }, zadnje naučeno na kraju
     let timeTotal = 0, timeCount = 0;
 
     for (const g of mine) {
@@ -73,6 +75,14 @@
         o.games++;
         o[vs]++;
         opponents.set(opp.id, o);
+      }
+
+      // Riječi naučene kroz igru (igra ih je prije pokazala nakon runde ili u bazi odgovora).
+      for (const key of (g.learned && g.learned[playerId]) || []) {
+        const cut = String(key).indexOf('|');
+        if (cut < 1) continue;
+        learned.delete(key);
+        learned.set(key, { category: key.slice(0, cut), word: key.slice(cut + 1) });
       }
 
       s.recent.push({ id: g.id, playedAt: g.playedAt, opponent: names, my, theirs, result, place, players: g.players.length, rounds: g.rounds.length });
@@ -160,6 +170,8 @@
       .slice(0, 6);
     s.opponents = Array.from(opponents.values()).sort((a, b) => b.games - a.games);
     s.recent = s.recent.reverse().slice(0, 8);
+    s.learned = learned.size;
+    s.learnedWords = Array.from(learned.values()).reverse().slice(0, 12);
     return s;
   }
 

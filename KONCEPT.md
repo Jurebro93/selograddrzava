@@ -107,6 +107,14 @@ Runda traje 1 do 3 minute, a cijela igra 5 do 10 minuta.
 - Ako netko izgubi vezu, njegovi dotad upisani odgovori se čuvaju i može se vratiti u sljedeću rundu.
 - Kasnije: **javne sobe** s nasumičnim protivnicima i **rangirane igre** (poglavlje 8).
 
+### Učenje kroz igru: baza odgovora i zanimljivosti
+- Nakon svake runde, ispod usporedbe, igra pokaže **što se još moglo napisati** na to slovo, za svaku kategoriju: prvo riječi koje su igrači napisali (s točkicama u njihovim bojama), zatim nekoliko prijedloga iz rječnika i gumb „+N” za ostale.
+- Riječi sa zvjezdicom imaju **zanimljivost** (npr. glavni grad države, kroz koje zemlje teče rijeka, po čemu je grad poznat). Dodir na riječ otvara je, a jedna nasumična zanimljivost istaknuta je iznad popisa.
+- U izborniku je **Baza odgovora**: za svako slovo i kategoriju sve riječi koje igra prihvaća; za jednu kategoriju zanimljivosti su odmah ispisane.
+- Igra pamti koje je riječi igraču pokazala. Kad igrač poslije točno napiše takvu riječ, a prije toga je nije imao među svojim odgovorima, riječ se bilježi kao **naučena**. Naučene riječi vide se na kraju igre, u usporedbi („naučeno kroz igru”) i u statistici.
+- Riječ bez zanimljivosti može se poslati AI-ju (kad igra radi unutar Claudea). Takva zanimljivost označena je kao AI-jeva i pamti se na uređaju.
+- Za kasnije: urednički provjerene zanimljivosti za cijeli rječnik, kviz „Pogodi grad po zanimljivosti” kao dnevni izazov i postignuća za naučene riječi.
+
 ---
 
 ## 6. Sporovi oko valjanosti riječi
@@ -169,6 +177,7 @@ Igrač ne mora ništa raditi. Svaka završena igra sprema se kao **zapis događa
 | **Riječi**: najčešće riječi, najduža točna riječ, broj različitih riječi | Zagreb 7× · „Sveti Filip i Jakov” |
 | Sporne riječi: prihvaćene i odbijene | 12 · 3 |
 | Omjer protiv svakog protivnika (u igri s više igrača: tko je imao više bodova), zadnje igre i mjesto | Ivo 5–1–2 · 2. od 5 |
+| **Naučeno kroz igru**: riječi koje je igra pokazala nakon runde ili u bazi, a igrač ih je poslije točno napisao | 37 · zadnje: Sinj, Sava |
 
 ### Napredovanje
 - **Iskustvo i razine s tematskim titulama:** Zaselak → Selo → Općina → Grad → Metropola → Država → Kontinent.
@@ -234,12 +243,14 @@ Prototip dokazuje osnovnu petlju, prijavu i statistiku. Otvara se u pregledniku 
 - **Karta otoka** sa znamenitošću za svaku od 17 kategorija: figurice skaču na mjesto pronađene riječi, kružići uz mjesto i uz polje pozelene, brojač i vijesti u gornjoj traci, oblačići, snimka ostalih igrača u igri u društvu, bodovi na karti nakon STOP-a i kućice igrača na ekranu prijave.
 - Postolje i poredak na kraju igre, svijetla i tamna tema, prilagodba mobitelu i širokom zaslonu.
 - Sporne riječi: kad igra jedan čovjek, odlučuje sudac računalo, a kad igra više ljudi, odlučuju ostali igrači. Kad stranica radi unutar Claudea, dostupan je i gumb **„Pitaj AI suca”**.
-- **Statistika u pozadini** sa svim pokazateljima iz poglavlja 8 (uključujući brzinu po kategoriji) i prikazom po igraču.
+- **Statistika u pozadini** sa svim pokazateljima iz poglavlja 8 (uključujući brzinu po kategoriji i naučene riječi) i prikazom po igraču.
+- **Online soba za 2 do 6 igrača**, svatko na svom mobitelu: domaćin napravi sobu i dobije kod od 4 znaka, ostali ga upišu. Svi pišu istovremeno, kvačice ostalih stižu uživo (bez riječi), prvi STOP zaključava sve, a o spornim riječima glasaju ostali igrači (neriješeno odlučuje sudac računalo). Igrač koji ispadne vraća se s istim imenom. Radi kad je igra otvorena unutar Claudea, preko sobe uživo; stanje igre drži domaćinov uređaj, a svaki uređaj sam računa iste bodove.
+- **Baza odgovora i zanimljivosti** (oko 720 zanimljivosti, svaka država s glavnim gradom) nakon svake runde i u izborniku, s bilježenjem naučenih riječi.
 
-**Što još nije u prototipu:** online sobe (svatko na svom uređaju), rang liste, dnevni izazov, poslužiteljska prijava.
+**Što još nije u prototipu:** rang liste, dnevni izazov, poslužiteljska prijava, online soba izvan Claudea (treba vlastiti poslužitelj) i nastavak igre kad domaćin izađe.
 
 **Sljedeći koraci:**
-1. Online soba za 2 do 8 igrača (WebSocket, kod sobe).
+1. Online soba na vlastitom poslužitelju (WebSocket), da radi i u običnom pregledniku, uz mjerodavni sat poslužitelja i preuzimanje domaćina.
 2. Prijava na poslužitelju (PIN + token uređaja + oporavak).
 3. Dnevni izazov i rang lista prijatelja.
 4. AI sudac na poslužitelju s pamćenjem presuda i rastom rječnika.
@@ -255,3 +266,5 @@ Prototip dokazuje osnovnu petlju, prijavu i statistiku. Otvara se u pregledniku 
 - Treba li u igri u društvu prvi STOP vrijediti za sve koji pišu poslije (sadašnje pravilo) ili bi svaki novi, raniji STOP trebao još više skratiti vrijeme onima nakon njega?
 - Koliko strog treba biti AI sudac u rangiranim igrama?
 - Treba li postojati „skriveni” način bez kvačica uživo, za igrače koji žele igrati potpuno naslijepo kao na papiru?
+- Treba li u online sobi, kad domaćin izađe, igru preuzeti sljedeći igrač (sada se igra prekida)?
+- Treba li riječ prikazanu u bazi odgovora računati kao „naučenu” tek ako je igrač otvorio njezinu zanimljivost (strože), ili je dovoljno da ju je vidio (sadašnje pravilo)?
