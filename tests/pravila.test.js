@@ -220,3 +220,47 @@ test('karta: kućice igrača ne prekrivaju jedna drugu ni zadana mjesta', () => 
     }
   }
 });
+
+test('primjer iz pravilnika: slovo S, tri igrača', () => {
+  const ask = (text, cat, verdict) => {
+    const c = P.checkAnswer(text, cat, 'S', index);
+    if (verdict) c.verdict = verdict;
+    return c;
+  };
+  const cells = {
+    ana: { grad: ask('Split', 'grad'), drzava: ask('Srbija', 'drzava'), rijeka: ask('Sava', 'rijeka'), zivotinja: ask('Srna', 'zivotinja') },
+    ivo: { grad: ask('split', 'grad'), drzava: ask('Slovenija', 'drzava'), rijeka: ask('Sumpor', 'rijeka', 'rejected'), zivotinja: ask('', 'zivotinja') },
+    mia: { grad: ask('Sisak', 'grad'), drzava: ask('Švedska', 'drzava'), rijeka: ask('', 'rijeka'), zivotinja: ask('Slon', 'zivotinja') }
+  };
+  assert.equal(cells.mia.drzava.status, 'wrong-letter');
+  assert.equal(cells.ivo.rijeka.status, 'unknown');
+  const totals = P.scoreRound(cells, ['ana', 'ivo', 'mia'], ['grad', 'drzava', 'rijeka', 'zivotinja']);
+  assert.deepEqual(totals, { ana: 40, ivo: 15, mia: 20 });
+  assert.equal(cells.ana.rijeka.points, 15);
+  assert.equal(cells.mia.grad.points, 10);
+});
+
+test('statistika igre s više igrača: mjesto i omjer protiv svakoga', () => {
+  const players = [{ id: 'u:ana', name: 'Ana' }, { id: 'u:ivo', name: 'Ivo' }, { id: 'bot:tesko:1', name: 'Olovka (teško)' }, { id: 'u:mia', name: 'Mia' }];
+  const g = (id, at, t) => ({
+    id, playedAt: at, mode: 'local', categories: ['grad'], players,
+    rounds: [{ letter: 'S', stops: [], timeMs: {}, cells: {}, totals: t }], totals: t,
+    winner: null
+  });
+  const games = [
+    g('g1', '2026-12-01T10:00:00Z', { 'u:ana': 50, 'u:ivo': 70, 'bot:tesko:1': 40, 'u:mia': 50 }),
+    g('g2', '2026-12-02T10:00:00Z', { 'u:ana': 80, 'u:ivo': 80, 'bot:tesko:1': 30, 'u:mia': 10 }),
+    g('g3', '2026-12-03T10:00:00Z', { 'u:ana': 90, 'u:ivo': 20, 'bot:tesko:1': 30, 'u:mia': 10 })
+  ];
+  const s = S.computeStats('u:ana', games);
+  assert.equal(s.wins, 1);
+  assert.equal(s.draws, 1);
+  assert.equal(s.losses, 1);
+  assert.equal(s.bigGames, 3);
+  assert.equal(s.recent[0].place, 1);
+  assert.equal(s.recent[2].place, 2);
+  assert.equal(s.recent[2].players, 4);
+  const vs = Object.fromEntries(s.opponents.map(o => [o.id, `${o.wins}-${o.draws}-${o.losses}`]));
+  assert.deepEqual(vs, { 'u:ivo': '1-1-1', 'bot:tesko:1': '3-0-0', 'u:mia': '2-1-0' });
+  assert.equal(S.computeStats('u:mia', games).recent[0].place, 4);
+});

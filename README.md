@@ -3,7 +3,7 @@
 Digitalna verzija klasične igre papira i olovke *Grad, Država, Selo* (Grad-Država-Rijeka-Selo-Stvar).
 
 - **[KONCEPT.md](KONCEPT.md)**: cijeli koncept igre (pitch, pravila, tijek runde, načini igranja, sporovi, račun s PIN-om, statistika, napredovanje, nazivi, monetizacija, tehnička skica).
-- **Prototip za 2 igrača**: `index.html` (igrač protiv računala ili dva igrača na istom uređaju), s prijavom korisničkim imenom i sigurnosnim PIN-om, statistikom u pozadini i kartom otoka na kojoj figurice skaču, a kvačice zelene uživo kad netko pronađe riječ.
+- **Prototip za 2 do 6 igrača**: `index.html` (ljudi na istom uređaju i računala), s prijavom korisničkim imenom i sigurnosnim PIN-om, statistikom u pozadini, kartom otoka na kojoj figurice skaču, a kvačice zelene uživo kad netko pronađe riječ, i **pravilnikom** u igri (gumb „Pravila igre”).
 
 ## Pokretanje
 
@@ -22,7 +22,7 @@ Profili i statistika spremaju se u `localStorage` preglednika (samo na tom uređ
 node --test tests/*.test.js
 ```
 
-Testovi pokrivaju pravila (slova, Dž/Lj/Nj, kvačice, bodovanje 0/5/10/15), rječnik, PIN (sažetak, zaključavanje), statistiku (i brzinu po kategoriji), računalnog protivnika i raspored mjesta na karti.
+Testovi pokrivaju pravila (slova, Dž/Lj/Nj, kvačice, bodovanje 0/5/10/15), rječnik, PIN (sažetak, zaključavanje), statistiku (brzinu po kategoriji, mjesto i omjer u igrama s više igrača), računalnog protivnika, raspored mjesta na karti i primjer bodovanja iz pravilnika.
 
 ## Struktura
 

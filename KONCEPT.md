@@ -2,7 +2,7 @@
 
 > Klasična igra papira i olovke, digitalno unaprijeđena: isto slovo, isti sat, isti uzvik **STOP!**, uz poštene presude, statistiku i društvo, bez obzira jeste li u istoj sobi ili ne.
 
-Radni prototip za **2 igrača** nalazi se u ovom repozitoriju (`index.html`). Opis prototipa je na kraju dokumenta.
+Radni prototip za **2 do 6 igrača** (ljudi na jednom uređaju i računala), s ugrađenim pravilnikom, nalazi se u ovom repozitoriju (`index.html`). Opis prototipa je na kraju dokumenta.
 
 ---
 
@@ -79,7 +79,7 @@ Runda traje 1 do 3 minute, a cijela igra 5 do 10 minuta.
 - **Brojač i vijesti.** Gornja traka pokazuje „4/7” za svakog igrača i zadnji događaj („Ivo: Rijeka ✓”).
 - **Rezultati na karti.** Nakon STOP-a kružići se pretvore u bodove (15, 10, 5 ili 0) u boji igrača.
 - **Kućice igrača.** Na ekranu prijave svaki profil s uređaja ima svoju kućicu na otoku: dodirneš svoju i potvrdiš PIN-om.
-- **Igra udvoje na jednom uređaju.** Dok drugi igrač piše, na karti se vrti **snimka** prvoga: njegove kvačice pale se u istim sekundama u kojima ih je on pronašao. Tako se i bez dva uređaja osjeti utrka.
+- **Igra u društvu na jednom uređaju.** Dok igrač piše, na karti se vrti **snimka** svih koji su u toj rundi već pisali: njihove kvačice pale se u istim sekundama u kojima su pronašli riječ. Tako se i bez više uređaja osjeti utrka.
 - **Online.** Klijent šalje samo događaj „pronađeno” (igrač, kategorija, vrijeme), nikad riječ, pa nema varanja prepisivanjem.
 
 ---
@@ -92,9 +92,11 @@ Runda traje 1 do 3 minute, a cijela igra 5 do 10 minuta.
 - Napredak računala vidi se uživo: njegova figurica skače po karti, a kvačice mu pozelene u trenutku kad „pronađe” riječ („Računalo 5/7”). To stvara pritisak kao kad gledate kako susjed za stolom piše.
 
 ### Lokalni multiplayer (jedan uređaj)
-- Igrači se izmjenjuju na istom mobitelu (*pass-and-play*). Slovo je isto za oboje, a otkriva se tek kad igrač dodirne „Kreni”.
-- **STOP određuje tempo:** ako prvi igrač vikne STOP nakon 47 s, drugi ima najviše 47 s. Redoslijed se izmjenjuje svake runde.
-- **Snimka protivnika:** dok drugi igrač piše, kvačice i figurica prvoga pojavljuju se na karti u istim sekundama kao u njegovom potezu.
+- Igra **2 do 6 igrača**: ljudi se izmjenjuju na istom mobitelu (*pass-and-play*), a u igru se mogu dodati i računala, svako sa svojom razinom. Slovo je isto za sve, a otkriva se tek kad igrač na redu dodirne „Kreni”.
+- **Prvi STOP određuje tempo:** ako netko vikne STOP nakon 47 s, svi koji pišu poslije imaju najviše 47 s (a najmanje 5 s). Redoslijed se mijenja svake runde.
+- **Računala pišu zajedno s prvim igračem** u rundi. Ako računalo vikne STOP, to je prvi STOP te runde.
+- **Snimka ostalih:** dok igrač piše, kvačice i figurice onih koji su već pisali pojavljuju se na karti u istim sekundama kao u njihovom potezu.
+- **Poredak na kraju:** postolje za prva tri mjesta i popis ostalih; izjednačeni igrači dijele mjesto.
 - Varijanta za kasnije: **soba u istoj prostoriji**, u kojoj svatko igra na svom mobitelu preko koda sobe, bez prijave i bez interneta (lokalna mreža).
 
 ### Online soba s prijateljima
@@ -115,8 +117,9 @@ Spor se rješava u tri sloja, od najbržeg prema najljudskijem:
 2. **AI sudac.** Riječ koje nema u rječniku provjerava jezični model. Model dobiva slovo, kategoriju, pravila hrvatske abecede i uputu da prihvati stvarne nazive iz cijelog svijeta, a odbije izmišljene riječi, krivu kategoriju i krivo slovo. Vraća **odluku i kratko obrazloženje** („stvarno naselje kod Šibenika”).
    - Presude se pamte. Riječ koju AI i igrači više puta prihvate ulazi u rječnik, koji tako s vremenom raste i pojeftinjuje igru.
 3. **Glasanje igrača.** Igrači vide presudu AI suca i mogu je potvrditi ili osporiti.
-   - **2 igrača:** o spornoj riječi odlučuje **protivnik**, a AI presuda je zadani prijedlog.
-   - **3 ili više igrača:** odlučuje većina ostalih igrača. Kod neriješenog glasanja vrijedi presuda AI suca.
+   - **Više ljudi na jednom uređaju:** o spornoj riječi odlučuju **ostali igrači** zajedničkim „Prihvati / Odbij”, a AI presuda je zadani prijedlog.
+   - **Jedan čovjek protiv računala:** nema tko glasati, pa odlučuje sudac (AI ili jednostavno pravilo prepoznavanja riječi).
+   - **Online soba s 3 ili više igrača:** odlučuje većina ostalih igrača. Kod neriješenog glasanja vrijedi presuda AI suca.
    - **Rangirane igre:** nema glasanja jer je AI sudac konačan. Tako se sprječava dogovaranje.
 - Uz spornu riječ prikazuje se **pomoć**, npr. „U rječniku je pod: Grad” kad netko u Selo upiše Zagreb.
 - **Zaštita od zloupotrebe:** besmislice („kkkk”, „xq”) automatski su nevažeće. Statistika bilježi koliko je spornih riječi igraču prihvaćeno, a koliko odbijeno, pa je očito ako netko stalno izmišlja.
@@ -165,7 +168,7 @@ Igrač ne mora ništa raditi. Svaka završena igra sprema se kao **zapis događa
 | **Slova**: prosjek po slovu, najbolje i najteže slovo | najbolje S · najteže F |
 | **Riječi**: najčešće riječi, najduža točna riječ, broj različitih riječi | Zagreb 7× · „Sveti Filip i Jakov” |
 | Sporne riječi: prihvaćene i odbijene | 12 · 3 |
-| Omjer protiv svakog protivnika, zadnje igre | Ivo 5–1–2 |
+| Omjer protiv svakog protivnika (u igri s više igrača: tko je imao više bodova), zadnje igre i mjesto | Ivo 5–1–2 · 2. od 5 |
 
 ### Napredovanje
 - **Iskustvo i razine s tematskim titulama:** Zaselak → Selo → Općina → Grad → Metropola → Država → Kontinent.
@@ -218,21 +221,22 @@ Igrač ne mora ništa raditi. Svaka završena igra sprema se kao **zapis događa
 
 ---
 
-## 12. Prototip u ovom repozitoriju (2 igrača)
+## 12. Prototip u ovom repozitoriju (2 do 6 igrača)
 
 Prototip dokazuje osnovnu petlju, prijavu i statistiku. Otvara se u pregledniku i ne treba instalaciju (vidi `README.md`).
 
 **Što radi:**
 - Prijava **korisničkim imenom i predloženim PIN-om**. Pri povratku igra nudi imena s uređaja, a prijava se potvrđuje PIN-om. Nakon 5 krivih pokušaja profil se zaključava na 60 s.
-- **Igrač protiv računala** (3 razine) i **dva igrača na istom uređaju** (*pass-and-play*, STOP određuje vrijeme drugom igraču).
+- **2 do 6 igrača:** ljudi na istom uređaju (*pass-and-play*, svaki pod svojim profilom) i računala (3 razine, svako s vlastitom razinom). Prvi STOP određuje vrijeme svima nakon njega, a redoslijed se mijenja svake runde.
+- **Pravilnik u igri** („Pravila igre” na prijavi, u izborniku i u postavkama): cilj, tijek runde, bodovanje s primjerom za tri igrača, što vrijedi, sporne riječi, igra u društvu, karta, razine računala i kraj igre. Primjer iz pravilnika provjerava se automatskim testom, pa se pravilnik i igra ne mogu razići.
 - Točna pravila: izvlačenje slova bez ponavljanja, STOP tek kad su sva polja puna, bodovanje 0/5/10/15, Dž/Lj/Nj kao jedno slovo, opraštanje kvačica, zamjenski nazivi.
 - Rječnik od oko 2.000 riječi u 17 kategorija.
-- **Karta otoka** sa znamenitošću za svaku od 17 kategorija: figurice skaču na mjesto pronađene riječi, kružići uz mjesto i uz polje pozelene, brojač i vijesti u gornjoj traci, oblačići, snimka prvog igrača u igri udvoje, bodovi na karti nakon STOP-a i kućice igrača na ekranu prijave.
-- Postolje na kraju igre, svijetla i tamna tema, prilagodba mobitelu i širokom zaslonu.
-- Sporne riječi: protiv računala odlučuje sudac računalo, a kod dva igrača protivnik glasa. Kad stranica radi unutar Claudea, dostupan je i gumb **„Pitaj AI suca”**.
+- **Karta otoka** sa znamenitošću za svaku od 17 kategorija: figurice skaču na mjesto pronađene riječi, kružići uz mjesto i uz polje pozelene, brojač i vijesti u gornjoj traci, oblačići, snimka ostalih igrača u igri u društvu, bodovi na karti nakon STOP-a i kućice igrača na ekranu prijave.
+- Postolje i poredak na kraju igre, svijetla i tamna tema, prilagodba mobitelu i širokom zaslonu.
+- Sporne riječi: kad igra jedan čovjek, odlučuje sudac računalo, a kad igra više ljudi, odlučuju ostali igrači. Kad stranica radi unutar Claudea, dostupan je i gumb **„Pitaj AI suca”**.
 - **Statistika u pozadini** sa svim pokazateljima iz poglavlja 8 (uključujući brzinu po kategoriji) i prikazom po igraču.
 
-**Što još nije u prototipu:** online sobe, više od 2 igrača, rang liste, dnevni izazov, poslužiteljska prijava.
+**Što još nije u prototipu:** online sobe (svatko na svom uređaju), rang liste, dnevni izazov, poslužiteljska prijava.
 
 **Sljedeći koraci:**
 1. Online soba za 2 do 8 igrača (WebSocket, kod sobe).
@@ -247,6 +251,7 @@ Prototip dokazuje osnovnu petlju, prijavu i statistiku. Otvara se u pregledniku 
 
 - Treba li „Selo” prihvaćati samo naselja u Hrvatskoj ili cijelu regiju i svijet? Prijedlog: cijeli svijet, uz regionalni paket kao opciju.
 - Smiju li u kategoriji Država vrijediti Engleska, Škotska i Wales? Prijedlog: da, jer tako igra većina.
-- Treba li drugom igraču u lokalnom načinu dati 5 sekundi „milosti” nakon prvog STOP-a?
+- Treba li igračima koji pišu nakon prvog STOP-a dati 5 sekundi „milosti”?
+- Treba li u igri u društvu prvi STOP vrijediti za sve koji pišu poslije (sadašnje pravilo) ili bi svaki novi, raniji STOP trebao još više skratiti vrijeme onima nakon njega?
 - Koliko strog treba biti AI sudac u rangiranim igrama?
 - Treba li postojati „skriveni” način bez kvačica uživo, za igrače koji žele igrati potpuno naslijepo kao na papiru?

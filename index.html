@@ -63,7 +63,10 @@
       </div>
     </form>
 
-    <button type="button" id="login-back" class="link" hidden>Natrag na izbornik</button>
+    <div class="row tight">
+      <button type="button" id="login-back" class="link" hidden>Natrag na postavke</button>
+      <button type="button" id="login-rules" class="link">Pravila igre</button>
+    </div>
     <p id="storage-note" class="note"></p>
   </section>
 
@@ -83,14 +86,15 @@
         <span><strong>Protiv računala</strong>
         <span>Pišete istovremeno, a figurica računala skače po karti dok pronalazi riječi.</span></span>
       </button>
-      <button type="button" class="choice" id="go-local">
-        <svg viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="40" cy="80" rx="22" ry="6" fill="#1b2140" opacity=".15"/><ellipse cx="82" cy="80" rx="22" ry="6" fill="#1b2140" opacity=".15"/><path d="M40 78C20 50 20 22 40 18s20 32 0 60z" fill="#2f6bff" stroke="#1b2140" stroke-width="4"/><circle cx="40" cy="36" r="9" fill="#fff"/><path d="M82 78C62 50 62 22 82 18s20 32 0 60z" fill="#ff6a3d" stroke="#1b2140" stroke-width="4"/><circle cx="82" cy="36" r="9" fill="#fff"/></svg>
-        <span><strong>Dva igrača</strong>
-        <span>Na istom uređaju. Dok pišeš, na karti se vrti snimka protivnikove runde.</span></span>
+      <button type="button" class="choice" id="go-group">
+        <svg viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="60" cy="82" rx="50" ry="6" fill="#1b2140" opacity=".15"/><path d="M24 76C8 54 8 30 24 26s16 28 0 50z" fill="#9b5de5" stroke="#1b2140" stroke-width="4"/><circle cx="24" cy="41" r="7" fill="#fff"/><path d="M96 76C80 54 80 30 96 26s16 28 0 50z" fill="#0f9fb5" stroke="#1b2140" stroke-width="4"/><circle cx="96" cy="41" r="7" fill="#fff"/><path d="M44 80C26 54 26 24 44 20s18 30 0 60z" fill="#2f6bff" stroke="#1b2140" stroke-width="4"/><circle cx="44" cy="37" r="8" fill="#fff"/><path d="M76 80C58 54 58 24 76 20s18 30 0 60z" fill="#ff6a3d" stroke="#1b2140" stroke-width="4"/><circle cx="76" cy="37" r="8" fill="#fff"/></svg>
+        <span><strong>Igra u društvu</strong>
+        <span>2 do 6 igrača: ljudi na ovom uređaju i računala. Dok jedan piše, na karti se vrti snimka ostalih.</span></span>
       </button>
     </div>
     <div class="row">
       <button type="button" class="btn" id="go-stats">Moja statistika</button>
+      <button type="button" class="btn" id="go-rules">Pravila igre</button>
       <button type="button" class="btn" id="logout">Odjava</button>
     </div>
   </section>
@@ -101,9 +105,14 @@
     <h1 id="setup-vs"></h1>
     <div class="setup">
       <div>
-        <fieldset id="bot-level-set">
-          <legend>Računalo</legend>
-          <div class="seg" id="bot-level"></div>
+        <fieldset>
+          <legend>Igrači <span id="pl-count" class="muted"></span></legend>
+          <div id="pl-list" class="plist"></div>
+          <p id="pl-hint" class="muted small"></p>
+          <div class="row tight">
+            <button type="button" class="btn" id="add-human">+ Igrač na ovom uređaju</button>
+            <button type="button" class="btn" id="add-bot">+ Računalo</button>
+          </div>
         </fieldset>
         <fieldset>
           <legend>Kategorije <span id="cat-count" class="muted"></span></legend>
@@ -132,6 +141,7 @@
     <div class="row">
       <button type="button" class="btn primary big" id="start-game">Izvuci prvo slovo</button>
       <button type="button" class="btn" id="setup-back">Natrag</button>
+      <button type="button" class="link" id="setup-rules">Pravila igre</button>
     </div>
   </section>
 
@@ -203,6 +213,7 @@
     <p class="kicker">Kraj igre</p>
     <h1 id="final-title"></h1>
     <div id="podium" class="podium"></div>
+    <ol id="final-rank" class="rank" hidden></ol>
     <div id="final-rounds" class="round-strip"></div>
     <p class="muted" id="final-saved"></p>
     <div class="row centered">
@@ -218,6 +229,130 @@
     <h1 id="stats-title"></h1>
     <div id="stats-body"></div>
     <div class="row"><button type="button" class="btn" id="stats-back">Natrag</button></div>
+  </section>
+  <!-- PRAVILNIK -->
+  <section id="s-rules" class="screen rules" hidden>
+    <p class="kicker">Pravilnik</p>
+    <h1>Pravila igre</h1>
+    <p class="lead"><em>STOP!</em> je digitalna verzija igre papira i olovke <em>Grad, Država, Selo</em> (poznate i kao Grad-Država-Rijeka-Selo-Stvar). Pravila su ista kao na papiru, samo što bodove zbraja igra.</p>
+
+    <nav class="toc" aria-label="Sadržaj pravilnika">
+      <a href="#pr-cilj">Cilj</a><a href="#pr-priprema">Priprema</a><a href="#pr-runda">Runda</a><a href="#pr-bodovi">Bodovanje</a>
+      <a href="#pr-vrijedi">Što vrijedi</a><a href="#pr-sporne">Sporne riječi</a><a href="#pr-drustvo">Igra u društvu</a>
+      <a href="#pr-karta">Karta</a><a href="#pr-racunalo">Računalo</a><a href="#pr-kraj">Kraj igre</a>
+    </nav>
+
+    <section class="rule" id="pr-cilj">
+      <h2><span class="rn">1</span>Cilj igre</h2>
+      <p>Skupiti najviše bodova. U svakoj rundi izvlači se jedno slovo, a za svaku kategoriju treba upisati riječ koja počinje tim slovom. Što je riječ rjeđa, to vrijedi više.</p>
+    </section>
+
+    <section class="rule" id="pr-priprema">
+      <h2><span class="rn">2</span>Priprema</h2>
+      <ul>
+        <li>Igra <b>2 do 6 igrača</b>: ljudi koji igraju na ovom uređaju i računala. Svaka osoba igra pod svojim profilom (korisničko ime i PIN), pa se njezini rezultati spremaju u statistiku.</li>
+        <li>Prije igre birate <b>kategorije</b> (najmanje 3), <b>broj rundi</b> (3, 5, 7 ili 10) i <b>vrijeme po rundi</b> (od 60 sekundi do 3 minute).</li>
+        <li>Izvlače se slova hrvatske abecede. <b>Teška slova</b> Ć, Dž, Đ, Lj i Nj uključuju se po želji. Q, W, X i Y nisu u hrvatskoj abecedi, pa se ne izvlače.</li>
+      </ul>
+    </section>
+
+    <section class="rule" id="pr-runda">
+      <h2><span class="rn">3</span>Tijek runde</h2>
+      <ol>
+        <li><b>Slovo.</b> Igra izvlači slovo. Isto slovo se ne ponavlja dok se ne potroše sva.</li>
+        <li><b>Pisanje.</b> Za svaku kategoriju upisuje se jedna riječ koja počinje tim slovom. Sat otkucava.</li>
+        <li><b>STOP.</b> Kad igrač popuni <b>sva</b> polja, smije viknuti STOP (dodirnuti crveni znak). Tada su olovke dolje: vrijedi samo ono što je upisano do tog trenutka. Ako nitko ne vikne STOP, runda završava kad istekne vrijeme.</li>
+        <li><b>Usporedba.</b> Odgovori se uspoređuju po kategorijama, odlučuje se o spornim riječima i zbrajaju se bodovi.</li>
+      </ol>
+    </section>
+
+    <section class="rule" id="pr-bodovi">
+      <h2><span class="rn">4</span>Bodovanje</h2>
+      <div class="pts-table">
+        <div><span class="pts p15">15</span><p>U toj kategoriji <b>nitko drugi nema valjanu riječ</b>.</p></div>
+        <div><span class="pts p10">10</span><p>Riječ je valjana i <b>nitko drugi nema istu</b>.</p></div>
+        <div><span class="pts p5">5</span><p><b>Istu riječ</b> ima još barem jedan igrač.</p></div>
+        <div><span class="pts p0">0</span><p>Polje je <b>prazno</b>, riječ počinje <b>drugim slovom</b> ili <b>nije prihvaćena</b>.</p></div>
+      </div>
+      <p>Riječi se uspoređuju bez obzira na velika i mala slova i kvačice. Zamjenski nazivi su ista riječ: <i>Brisel</i> i <i>Bruxelles</i> donose po 5 bodova, kao da su napisani isto.</p>
+      <div class="example">
+        <table>
+          <caption>Primjer: slovo <b>S</b>, igraju Ana, Ivo i Mia</caption>
+          <thead><tr><th scope="col">Kategorija</th><th scope="col">Ana</th><th scope="col">Ivo</th><th scope="col">Mia</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Grad</th><td>Split <b>5</b></td><td>Split <b>5</b></td><td>Sisak <b>10</b></td></tr>
+            <tr><th scope="row">Država</th><td>Srbija <b>10</b></td><td>Slovenija <b>10</b></td><td>Švedska <b>0</b><small>počinje slovom Š</small></td></tr>
+            <tr><th scope="row">Rijeka</th><td>Sava <b>15</b></td><td>Sumpor <b>0</b><small>odbijeno: nije rijeka</small></td><td>— <b>0</b></td></tr>
+            <tr><th scope="row">Životinja</th><td>Srna <b>10</b></td><td>— <b>0</b></td><td>Slon <b>10</b></td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row">Ukupno</th><td><b>40</b></td><td><b>15</b></td><td><b>20</b></td></tr></tfoot>
+        </table>
+      </div>
+      <p class="muted">Ana dobiva 15 za Savu jer je Ivina riječ odbijena, a Mia nema ništa: odbijena riječ ne smeta nikome.</p>
+    </section>
+
+    <section class="rule" id="pr-vrijedi">
+      <h2><span class="rn">5</span>Što vrijedi</h2>
+      <ul>
+        <li><b>Dž, Lj i Nj</b> su zasebna slova: <i>Ljubljana</i> vrijedi za Lj, ali ne za L, a <i>Njemačka</i> za Nj, ali ne za N.</li>
+        <li><b>Kvačice</b> se opraštaju, ali slovo mora biti točno: <i>Cakovec</i> vrijedi kao Čakovec za slovo Č, ali ne za slovo C.</li>
+        <li><b>Grad, Država, Selo, Rijeka, Planina:</b> stvarni zemljopisni nazivi s bilo kojeg kraja svijeta. Selo je svako manje naselje. Država može biti i Engleska ili Škotska.</li>
+        <li><b>Stvar:</b> opipljiv predmet (stol, kišobran), a ne pojam ili osjećaj.</li>
+        <li><b>Muško i žensko ime, prezime:</b> stvarna osobna imena i prezimena, a ne nadimci izmišljeni za igru.</li>
+        <li>Nazivi od više riječi su dopušteni: <i>Novi Sad</i>, <i>Sveti Filip i Jakov</i>.</li>
+      </ul>
+    </section>
+
+    <section class="rule" id="pr-sporne">
+      <h2><span class="rn">6</span>Sporne riječi</h2>
+      <ul>
+        <li>Riječi iz rječnika igre (oko 2.000 riječi) prihvaćaju se odmah.</li>
+        <li>Riječ koje nema u rječniku je <b>sporna</b>. Kad igra više ljudi, o njoj odlučuju <b>ostali igrači</b> gumbima <b>Prihvati</b> i <b>Odbij</b>. Sljedeća runda počinje tek kad su odlučene sve sporne riječi.</li>
+        <li>Kad igra samo jedan čovjek protiv računala, odlučuje <b>sudac računalo</b>: prihvaća riječi koje izgledaju kao prave riječi.</li>
+        <li>Kad igra radi unutar Claudea, može se pitati i <b>AI suca</b>. Igrači i dalje mogu promijeniti njegovu odluku.</li>
+        <li>Odbijena riječ donosi 0 bodova i ne računa se kod drugih: ne dijeli bodove i ne oduzima nikome 15.</li>
+      </ul>
+    </section>
+
+    <section class="rule" id="pr-drustvo">
+      <h2><span class="rn">7</span>Igra u društvu na jednom uređaju</h2>
+      <ul>
+        <li>Ljudi pišu <b>jedan za drugim</b>. Redoslijed se mijenja svake runde, pa svatko nekad piše prvi.</li>
+        <li>Slovo je isto za sve, a otkriva se tek kad igrač na redu dodirne <b>Kreni</b>. Ostali za to vrijeme ne gledaju u ekran.</li>
+        <li><b>Prvi STOP određuje vrijeme:</b> kad netko vikne STOP nakon 40 sekundi, svi koji pišu poslije imaju najviše 40 sekundi (a najmanje 5).</li>
+        <li>Računala pišu zajedno s prvim igračem u rundi. Ako računalo vikne STOP, to je prvi STOP te runde.</li>
+      </ul>
+    </section>
+
+    <section class="rule" id="pr-karta">
+      <h2><span class="rn">8</span>Karta i kvačice</h2>
+      <ul>
+        <li>Svaka kategorija je jedno mjesto na otoku, a svaki igrač ima figuricu u svojoj boji.</li>
+        <li>Kad igrač upiše barem dva slova i zastane, njegov kružić pozeleni, a figurica skoči na to mjesto. Ostali vide <b>da</b> je nešto upisano, ali ne i <b>što</b>.</li>
+        <li>Dok igrač piše, na karti se vrti <b>snimka</b> onih koji su u toj rundi već pisali: njihove kvačice pale se u istim sekundama kao u njihovom potezu.</li>
+        <li>Kvačica ne znači da je riječ točna. To se vidi tek u usporedbi.</li>
+      </ul>
+    </section>
+
+    <section class="rule" id="pr-racunalo">
+      <h2><span class="rn">9</span>Računalo</h2>
+      <ul>
+        <li><b>Lagano</b> popuni otprilike pola polja, bira najpoznatije riječi i rijetko vikne STOP.</li>
+        <li><b>Srednje</b> popuni većinu polja i STOP viče u drugoj polovici vremena.</li>
+        <li><b>Teško</b> popuni gotovo sve, bira rjeđe riječi (zbog 10 bodova) i zna viknuti STOP već nakon 40 % vremena.</li>
+        <li>Računalo poštuje ista pravila: STOP smije viknuti tek kad popuni sva polja.</li>
+      </ul>
+    </section>
+
+    <section class="rule" id="pr-kraj">
+      <h2><span class="rn">10</span>Kraj igre</h2>
+      <ul>
+        <li>Nakon zadnje runde pobjeđuje igrač s najviše bodova. Ako više igrača ima isti najveći zbroj, dijele prvo mjesto.</li>
+        <li>Odigrana igra sprema se u statistiku svakog prijavljenog igrača. Prekinuta igra se ne sprema.</li>
+      </ul>
+    </section>
+
+    <div class="row"><button type="button" class="btn primary" id="rules-back">Natrag</button></div>
   </section>
 </main>
 

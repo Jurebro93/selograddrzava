@@ -27,7 +27,7 @@
       categories: {}, letters: {}, bestCategory: null, worstCategory: null, fastestCategory: null, slowestCategory: null,
       bestLetter: null, worstLetter: null,
       topWords: [], distinctWords: 0, longestWord: '',
-      opponents: [], recent: []
+      opponents: [], recent: [], places: {}, bigGames: 0
     };
   }
 
@@ -47,24 +47,35 @@
     let timeTotal = 0, timeCount = 0;
 
     for (const g of mine) {
-      const opp = g.players.find(p => p.id !== playerId) || { id: '?', name: '?' };
-      const my = g.totals[playerId] || 0;
-      const theirs = g.totals[opp.id] || 0;
-      const result = g.winner == null ? 'draw' : (g.winner === playerId ? 'win' : 'loss');
+      const others = g.players.filter(p => p.id !== playerId);
+      const total = id => g.totals[id] || 0;
+      const my = total(playerId);
+      const best = others.reduce((m, p) => Math.max(m, total(p.id)), -Infinity);
+      const theirs = others.length ? best : 0;
+      // Pobjeda: najviše bodova sam/a; neriješeno: dijeli se prvo mjesto; inače poraz.
+      const result = my > best ? 'win' : my === best ? 'draw' : 'loss';
+      const place = 1 + others.filter(p => total(p.id) > my).length;
+      const names = others.map(p => p.name).join(', ') || '?';
+      s.places[place] = (s.places[place] || 0) + 1;
 
       s.games++;
+      if (g.players.length > 2) s.bigGames++;
       if (result === 'win') { s.wins++; s.streak++; s.bestStreak = Math.max(s.bestStreak, s.streak); }
       else { s.streak = 0; if (result === 'draw') s.draws++; else s.losses++; }
 
-      if (!s.bestGame || my > s.bestGame.points) s.bestGame = { points: my, playedAt: g.playedAt, opponent: opp.name };
+      if (!s.bestGame || my > s.bestGame.points) s.bestGame = { points: my, playedAt: g.playedAt, opponent: names };
 
-      const o = opponents.get(opp.id) || { id: opp.id, name: opp.name, games: 0, wins: 0, draws: 0, losses: 0 };
-      o.name = opp.name;
-      o.games++;
-      o[result === 'win' ? 'wins' : result === 'draw' ? 'draws' : 'losses']++;
-      opponents.set(opp.id, o);
+      // Omjer protiv svakog protivnika: tko je u toj igri imao više bodova.
+      for (const opp of others) {
+        const o = opponents.get(opp.id) || { id: opp.id, name: opp.name, games: 0, wins: 0, draws: 0, losses: 0 };
+        const vs = my > total(opp.id) ? 'wins' : my === total(opp.id) ? 'draws' : 'losses';
+        o.name = opp.name;
+        o.games++;
+        o[vs]++;
+        opponents.set(opp.id, o);
+      }
 
-      s.recent.push({ id: g.id, playedAt: g.playedAt, opponent: opp.name, my, theirs, result, rounds: g.rounds.length });
+      s.recent.push({ id: g.id, playedAt: g.playedAt, opponent: names, my, theirs, result, place, players: g.players.length, rounds: g.rounds.length });
 
       for (const r of g.rounds) {
         const pts = (r.totals && r.totals[playerId]) || 0;

@@ -194,11 +194,12 @@
     const layer = map.querySelector('.map-layer');
     const pos = {};
 
-    // Kružići "pronađeno" ispod svakog mjesta, po jedan za svakog igrača.
+    // Kružići "pronađeno" uz svako mjesto, po jedan za svakog igrača (u dva stupca kad ih je više od 3).
     if (players.length) {
+      const many = players.length > 3;
       layer.innerHTML += cats.map(k => {
         const p = PLACES[k];
-        return `<div class="m-slot" data-k="${k}" style="left:${pct(p.x + 56, W)};top:${pct(p.y + 6, H)}">` +
+        return `<div class="m-slot${many ? ' many' : ''}" data-k="${k}" style="left:${pct(p.x + (many ? 66 : 56), W)};top:${pct(p.y + 6, H)}">` +
           players.map(pl => `<i class="m-dot" data-p="${escapeHtml(pl.id)}" style="--pc:${pl.color}"></i>`).join('') + '</div>';
       }).join('');
     }
@@ -213,8 +214,9 @@
       el.title = pl.name;
       layer.appendChild(el);
       pawns[pl.id] = { el, i };
-      place(pl.id, 'hub', true);
+      pos[pl.id] = 'hub';
     });
+    layout(null, true);
 
     // Kućice igrača (ekran prijave).
     const homes = opts.homes || [];
@@ -232,24 +234,44 @@
       layer.appendChild(b);
     });
 
+    /**
+     * Raspoređuje figurice: one koje stoje na istom mjestu stanu jedna do druge
+     * (lijevo i desno od ikone, a kad ih je više, u redu iznad nje).
+     */
+    function layout(moved, instant) {
+      const groups = {};
+      Object.keys(pawns).forEach(pid => { (groups[pos[pid]] = groups[pos[pid]] || []).push(pid); });
+      Object.entries(groups).forEach(([where, ids]) => {
+        const p = where === 'hub' ? HUB : PLACES[where];
+        if (!p) return;
+        ids.sort((a, b) => pawns[a].i - pawns[b].i);
+        const k = ids.length;
+        const step = where === 'hub' ? (k <= 2 ? 60 : Math.min(36, 120 / (k - 1))) : (k === 2 ? 92 : k === 3 ? 46 : 100 / (k - 1));
+        ids.forEach((pid, j) => {
+          const pw = pawns[pid];
+          // Jedna figurica stoji lijevo od ikone (desno su kružići).
+          const x = p.x + (k === 1 ? (where === 'hub' ? -30 : -46) : (j - (k - 1) / 2) * step);
+          const y = p.y - (where === 'hub' ? 40 : 34);
+          const left = pct(x, W), top = pct(y, H);
+          if (pw.el.style.left === left && pw.el.style.top === top) return;
+          if (instant) pw.el.style.transition = 'none';
+          pw.el.style.left = left;
+          pw.el.style.top = top;
+          if (instant) { void pw.el.offsetWidth; pw.el.style.transition = ''; }
+          else if (pid === moved) {
+            pw.el.classList.remove('hop');
+            void pw.el.offsetWidth;
+            pw.el.classList.add('hop');
+          }
+        });
+      });
+    }
+
     function place(pid, where, instant) {
-      const pw = pawns[pid];
-      if (!pw) return;
-      const p = where === 'hub' ? HUB : PLACES[where];
-      if (!p) return;
-      const side = pw.i % 2 === 0 ? -1 : 1;
-      const x = p.x + side * (where === 'hub' ? 30 : 46);
-      const y = p.y - (where === 'hub' ? 40 : 34);
+      if (!pawns[pid]) return;
+      if (where !== 'hub' && !PLACES[where]) return;
       pos[pid] = where;
-      if (instant) pw.el.style.transition = 'none';
-      pw.el.style.left = pct(x, W);
-      pw.el.style.top = pct(y, H);
-      if (instant) { void pw.el.offsetWidth; pw.el.style.transition = ''; }
-      else {
-        pw.el.classList.remove('hop');
-        void pw.el.offsetWidth;
-        pw.el.classList.add('hop');
-      }
+      layout(pid, instant);
     }
 
     function dot(pid, cat) {
