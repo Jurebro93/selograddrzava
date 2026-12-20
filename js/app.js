@@ -1,7 +1,7 @@
 /*
- * Sučelje igre: prijava, izbornik, postavke (2–6 igrača), runde s kartom uživo, usporedba, učenje (baza odgovora),
+ * Sučelje igre: prijava (s poslužiteljem na bilo kojem uređaju), izbornik, postavke (2–6 igrača), runde s kartom uživo, usporedba, učenje (baza odgovora),
  * online soba (svatko na svom mobitelu), kraj igre, statistika i pravilnik.
- * Ovisi o: Pravila, Rjecnik, Korisnici, Statistika, Racunalo, Karta, Soba, Cinjenice.
+ * Ovisi o: Pravila, Rjecnik, Korisnici, Racun (+ GDS_CONFIG), Statistika, Racunalo, Karta, Soba, Cinjenice.
  */
 {
   const P = window.Pravila, R = window.Rjecnik, K = window.Korisnici, ST = window.Statistika, B = window.Racunalo, M = window.Karta;
@@ -168,7 +168,39 @@
   }
 
   // ---------- Prijava: korisničko ime + PIN ----------
-  function openLogin(slot) {
+  // S poslužiteljem (js/racun.js) PIN provjerava poslužitelj, pa se igrač prijavljuje na bilo kojem uređaju,
+  // a preglednik čuva kopiju profila i igara za igru bez mreže. Unutar Claudea stranica ne smije zvati
+  // druge adrese, pa tamo vrijede samo profili iz ovog preglednika.
+  const RC = window.Racun;
+  const remote = !window.claude && RC ? RC.create(window.GDS_CONFIG) : null;
+  const tokens = {};   // id igrača → token sesije na poslužitelju (samo u memoriji)
+  let busy = false;
+
+  function storageNote() {
+    if (remote) {
+      return store.isPersistent()
+        ? 'Profil i statistika spremaju se na poslužitelju: prijavi se svojim imenom i PIN-om na bilo kojem uređaju. Ovaj preglednik pamti popis igrača da ne moraš upisivati ime.'
+        : 'Profil i statistika spremaju se na poslužitelju. Ovaj preglednik ne pamti popis igrača, pa se prijavi imenom i PIN-om.';
+    }
+    if (!store.isPersistent()) return 'Pohrana preglednika nije dostupna: profili i statistika vrijede samo dok je stranica otvorena.';
+    return window.claude
+      ? 'Unutar Claudea profili i statistika spremaju se samo u ovom pregledniku, na ovom uređaju.'
+      : 'Profili i statistika spremaju se samo u ovom pregledniku, na ovom uređaju.';
+  }
+
+  function say(id, text, ok) {
+    $(id).textContent = text || '';
+    $(id).classList.toggle('ok', !!ok);
+  }
+
+  function setBusy(formId, on) {
+    busy = on;
+    const f = $(formId);
+    f.setAttribute('aria-busy', on ? 'true' : 'false');
+    f.querySelectorAll('button, input').forEach(el => { el.disabled = on; });
+  }
+
+  function openLogin(slot, tab) {
     S.slot = slot;
     S.pending = null;
     const adding = slot !== 0;
@@ -179,23 +211,58 @@
     const hasRecent = S.recent.length > 0;
     $('login-lead').textContent = hasRecent
       ? 'Svaki igrač ima svoju kućicu na otoku. Dodirni svoju i potvrdi da si to ti.'
-      : 'Upiši korisničko ime i dobit ćeš svoju kućicu na otoku. Igra pamti sve tvoje rezultate.';
+      : 'Novi igrač dobiva svoju kućicu na otoku, a igra pamti sve rezultate. Imaš li već profil, prijavi se imenom i PIN-om.';
     $('recent-list').innerHTML = S.recent.map(u =>
       `<button type="button" class="chip" data-key="${esc(u.key)}"><span class="avatar">${esc(initial(u.name))}</span>` +
       `<span>${esc(u.name)}<br><small>${esc(ago(u.lastLoginAt))}</small></span></button>`).join('');
-    $('login-recent').hidden = !hasRecent;
-    $('pin-form').hidden = true;
-    $('reg-form').hidden = hasRecent;
-    $('reg-cancel').hidden = !hasRecent;
     $('login-back').hidden = !adding;
     $('reg-name').value = '';
     $('reg-pin').value = K.generatePin();
-    $('reg-msg').textContent = '';
-    $('storage-note').textContent = store.isPersistent()
-      ? 'Prototip: profili i statistika spremaju se samo u ovom pregledniku, na ovom uređaju.'
-      : 'Pohrana preglednika nije dostupna: profili i statistika vrijede samo dok je stranica otvorena.';
+    $('pin-name').value = '';
+    say('reg-msg', '');
+    $('storage-note').textContent = storageNote();
+    $('reg-help').textContent = remote
+      ? 'Igra ti je predložila PIN: zapamti ga ili upiši svoj. Ime i PIN vrijede na svakom uređaju: na novom odaberi „Već imam profil”.'
+      : 'Igra ti je predložila PIN: zapamti ga ili upiši svoj. Kad se vratiš, igra će ti ponuditi tvoje ime, a PIN potvrđuje da si to ti.';
     M.create($('login-map'), { categories: S.settings.categories, labels: LABELS, homes: S.recent, onHome: chooseUser });
     show('s-login');
+    if (hasRecent && !tab) showRecent(); else showAuth(tab || 'reg', false);
+  }
+
+  function showRecent() {
+    S.pending = null;
+    $('login-recent').hidden = false;
+    $('auth-tabs').hidden = true;
+    $('pin-form').hidden = true;
+    $('reg-form').hidden = true;
+  }
+
+  /** Prijava upisanim imenom ('login') ili novi profil ('reg'). */
+  function showAuth(tab, focus) {
+    S.pending = null;
+    const hasRecent = S.recent.length > 0;
+    $('login-recent').hidden = true;
+    $('auth-tabs').hidden = false;
+    $('tab-login').setAttribute('aria-pressed', String(tab === 'login'));
+    $('tab-reg').setAttribute('aria-pressed', String(tab !== 'login'));
+    $('pin-form').hidden = tab !== 'login';
+    $('reg-form').hidden = tab === 'login';
+    $('reg-cancel').hidden = !hasRecent;
+    if (tab === 'login') {
+      $('pin-title').textContent = 'Prijava';
+      $('pin-lead').hidden = false;
+      $('pin-lead').textContent = remote
+        ? 'Upiši svoje korisničko ime i PIN. Profil i statistika stižu s poslužitelja, na bilo kojem uređaju.'
+        : 'Upiši korisničko ime i PIN profila s ovog uređaja.';
+      $('pin-name-wrap').hidden = false;
+      $('pin-input').value = '';
+      say('pin-msg', '');
+      $('pin-cancel').textContent = 'Natrag na popis';
+      $('pin-cancel').hidden = !hasRecent;
+      if (focus) $('pin-name').focus();
+    } else if (focus) {
+      $('reg-name').focus();
+    }
   }
 
   function chooseUser(key) {
@@ -203,9 +270,14 @@
     if (!u) return;
     S.pending = u;
     $('pin-title').textContent = `Bok, ${u.name}!`;
+    $('pin-lead').hidden = true;
+    $('pin-name-wrap').hidden = true;
+    $('pin-cancel').textContent = 'Nisam ja';
+    $('pin-cancel').hidden = false;
     $('pin-input').value = '';
-    $('pin-msg').textContent = '';
+    say('pin-msg', '');
     $('login-recent').hidden = true;
+    $('auth-tabs').hidden = true;
     $('reg-form').hidden = true;
     $('pin-form').hidden = false;
     $('pin-form').scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
@@ -217,50 +289,196 @@
     if (b) chooseUser(b.dataset.key);
   });
 
-  function submitPin() {
-    if (!S.pending) return;
-    const res = store.login(S.pending.name, $('pin-input').value);
+  const waitText = s => (RC ? RC.waitText(s) : `${s} s`);
+
+  function localLogin(name, pin) {
+    const r = store.login(name, pin);
+    if (r.user) return { user: r.user };
+    return {
+      missing: !!r.missing,
+      error: r.lockedFor ? `${r.error} Pokušaj ponovno za ${waitText(r.lockedFor)}.`
+        : r.attemptsLeft != null ? `${r.error} Preostalo pokušaja: ${r.attemptsLeft}.` : r.error
+    };
+  }
+
+  function serverError(r) {
+    if (r.zakljucano) return `Previše pogrešnih pokušaja. Pokušaj ponovno za ${waitText(r.zakljucano)}.`;
+    if (r.preostalo != null) return `${r.greska} Preostalo pokušaja: ${r.preostalo}.`;
+    return r.greska || 'Prijava nije uspjela.';
+  }
+
+  /** Poslužitelj je potvrdio profil: kopija u preglednik, token u memoriju. */
+  function serverUser(r, pin) {
+    const user = store.cacheUser(r.ime, pin);
+    tokens[user.id] = r.token;
+    return { user };
+  }
+
+  /** Prijava imenom i PIN-om: poslužitelj odlučuje, a bez njega profil iz ovog preglednika. */
+  async function signIn(name, pin) {
+    const key = K.userKey(name);
+    if (!remote || store.getPref('localOnly.' + key, false)) return localLogin(name, pin);
+    const r = await remote.login(name, pin);
+    if (r.token) return serverUser(r, pin);
+    if (r.offline) {
+      const l = localLogin(name, pin);
+      if (l.user) l.note = 'Poslužitelj se ne javlja: igraš s profilom iz ovog preglednika, a igre se zasad spremaju ovdje.';
+      else if (l.missing) l.error = 'Poslužitelj se ne javlja, a na ovom uređaju nema tog profila. Pokušaj malo kasnije.';
+      return l;
+    }
+    if (r.nema) {
+      // Profil postoji samo u ovom pregledniku (napravljen prije poslužitelja ili bez mreže): prenesi ga.
+      if (!store.getUser(name)) return { error: 'Nema profila s tim imenom. Provjeri ime ili otvori Novi igrač.' };
+      const l = localLogin(name, pin);
+      if (!l.user) return l;
+      const reg = await remote.register(l.user.name, pin);
+      if (reg.token) {
+        const res = serverUser(reg, pin);
+        res.note = 'Profil je sada spremljen i na poslužitelju: prijavi se njime na bilo kojem uređaju.';
+        return res;
+      }
+      l.note = reg.offline ? 'Poslužitelj se ne javlja: igraš s profilom iz ovog preglednika.'
+        : `Profil ostaje samo u ovom pregledniku. ${reg.greska || ''}`.trim();
+      return l;
+    }
+    // Pogrešan PIN ili zaključan profil na poslužitelju. Ako PIN odgovara profilu iz ovog
+    // preglednika, to ime na poslužitelju pripada nekom drugom (ili je profil privremeno zaključan).
+    if (store.getUser(name)) {
+      const l = localLogin(name, pin);
+      if (l.user) {
+        if (r.zakljucano) {
+          l.note = 'Profil je na poslužitelju privremeno zaključan: igre se zasad spremaju samo u ovom pregledniku.';
+        } else {
+          store.setPref('localOnly.' + key, true);
+          l.note = `Ime ${l.user.name} na poslužitelju koristi drugi igrač, pa tvoj profil ostaje samo u ovom pregledniku.`;
+        }
+        return l;
+      }
+    }
+    return { error: serverError(r) };
+  }
+
+  async function submitPin() {
+    if (busy) return;
+    const name = S.pending ? S.pending.name : $('pin-name').value.trim();
+    const pin = $('pin-input').value;
+    if (!name) { say('pin-msg', 'Upiši svoje korisničko ime.'); $('pin-name').focus(); return; }
+    if (!/^\d{4}$/.test(pin)) { say('pin-msg', 'PIN ima točno 4 znamenke.'); $('pin-input').focus(); return; }
+    if (S.slot !== 0 && humans().some(p => p.key === K.userKey(name))) { say('pin-msg', 'Taj igrač već igra.'); return; }
+    setBusy('pin-form', true);
+    say('pin-msg', remote ? 'Provjeravam…' : '', true);
+    let res;
+    try { res = await signIn(name, pin); } catch (e) { res = { error: 'Prijava nije uspjela. Pokušaj ponovno.' }; }
+    setBusy('pin-form', false);
     $('pin-input').value = '';
-    if (res.user) return loggedIn(res.user, null);
-    $('pin-msg').textContent = res.lockedFor
-      ? `${res.error} Pokušaj ponovno za ${res.lockedFor} s.`
-      : res.attemptsLeft != null ? `${res.error} Preostalo pokušaja: ${res.attemptsLeft}.` : res.error;
+    if (res.user) return loggedIn(res.user, null, res.note);
+    say('pin-msg', res.error);
+    $('pin-input').focus({ preventScroll: true });
   }
 
   $('pin-input').addEventListener('input', e => {
     e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
-    if (e.target.value.length === 4) submitPin();
+    if (e.target.value.length === 4 && (S.pending || $('pin-name').value.trim())) submitPin();
   });
   $('pin-form').addEventListener('submit', e => { e.preventDefault(); submitPin(); });
   $('pin-cancel').addEventListener('click', () => openLogin(S.slot));
 
-  $('show-reg').addEventListener('click', () => {
-    $('login-recent').hidden = true;
-    $('reg-form').hidden = false;
-    $('reg-name').focus();
+  $('show-login').addEventListener('click', () => showAuth('login', true));
+  $('show-reg').addEventListener('click', () => showAuth('reg', true));
+  $('tab-login').addEventListener('click', () => {
+    if (!$('pin-name').value) $('pin-name').value = $('reg-name').value.trim();
+    showAuth('login', true);
   });
+  $('tab-reg').addEventListener('click', () => showAuth('reg', true));
   $('reg-cancel').addEventListener('click', () => openLogin(S.slot));
   $('reg-newpin').addEventListener('click', () => { $('reg-pin').value = K.generatePin(); });
   $('reg-pin').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); });
-  $('reg-form').addEventListener('submit', e => {
+  $('reg-form').addEventListener('submit', async e => {
     e.preventDefault();
+    if (busy) return;
+    const name = $('reg-name').value.trim();
     const pin = $('reg-pin').value;
-    const res = store.register($('reg-name').value, pin);
-    if (res.error) { $('reg-msg').textContent = res.error; return; }
-    loggedIn(res.user, pin);
+    const err = K.validateUsername(name) || K.validatePin(pin);
+    if (err) { say('reg-msg', err); return; }
+    if (store.getUser(name)) {
+      say('reg-msg', 'To ime već postoji na ovom uređaju. Ako je tvoje, prijavi se svojim PIN-om.');
+      $('pin-name').value = name;
+      return;
+    }
+    if (!remote) {
+      const res = store.register(name, pin);
+      if (res.error) { say('reg-msg', res.error); return; }
+      return loggedIn(res.user, pin);
+    }
+    setBusy('reg-form', true);
+    say('reg-msg', 'Spremam profil…', true);
+    const r = await remote.register(name, pin);
+    setBusy('reg-form', false);
+    if (r.token) return loggedIn(serverUser(r, pin).user, pin);
+    if (r.offline) {
+      const res = store.register(name, pin);
+      if (res.error) { say('reg-msg', res.error); return; }
+      return loggedIn(res.user, pin, 'Poslužitelj se ne javlja, pa je profil zasad spremljen samo u ovom pregledniku. Na poslužitelj se prenosi pri sljedećoj prijavi.');
+    }
+    if (r.zauzeto) $('pin-name').value = name;
+    say('reg-msg', r.greska || 'Registracija nije uspjela.');
   });
   $('login-back').addEventListener('click', () => openSetup());
   $('login-rules').addEventListener('click', () => openRules());
 
-  function loggedIn(user, newPin) {
+  function loggedIn(user, newPin, note) {
     const p = { id: user.id, key: user.key, name: user.name, bot: false };
-    if (newPin) toast(`Profil ${user.name} je spremljen. Tvoj PIN je ${newPin} – zapamti ga!`, 7000);
-    else toast(`Dobro došli natrag, ${user.name}!`);
-    if (S.slot === 0) { S.me = p; S.players = [p]; openMenu(); return; }
-    // Novi igrač ulazi prije računala, da ljudi budu na početku popisa.
-    const firstBot = S.players.findIndex(x => x.bot);
-    if (firstBot < 0) S.players.push(p); else S.players.splice(firstBot, 0, p);
-    openSetup();
+    const hello = newPin ? `Profil ${user.name} je spremljen. Tvoj PIN je ${newPin} – zapamti ga!` : `Dobro došli natrag, ${user.name}!`;
+    toast(note ? `${hello} ${note}` : hello, newPin || note ? 8000 : 3500);
+    if (S.slot === 0) { S.me = p; S.players = [p]; openMenu(); }
+    else {
+      // Novi igrač ulazi prije računala, da ljudi budu na početku popisa.
+      const firstBot = S.players.findIndex(x => x.bot);
+      if (firstBot < 0) S.players.push(p); else S.players.splice(firstBot, 0, p);
+      openSetup();
+    }
+    if (tokens[p.id]) syncGames(p);
+  }
+
+  // ---------- Usklađivanje igara s poslužiteljem ----------
+  /** Nakon prijave: igre s poslužitelja dođu u preglednik, a igre odigrane samo ovdje odu na poslužitelj. */
+  async function syncGames(p) {
+    const token = tokens[p.id];
+    if (!remote || !token) return;
+    const r = await remote.games(token);
+    if (r.odjava) { delete tokens[p.id]; return; }
+    if (!Array.isArray(r.igre)) return;
+    const added = store.importGames(r.igre);
+    if (added) {
+      toast(`Statistika za ${p.name} je učitana s poslužitelja (${added} ${plural(added, 'igra', 'igre', 'igara')}).`);
+      if (!$('s-menu').hidden && S.me && S.me.id === p.id) renderMenuStats();
+      if (!$('s-stats').hidden && S.statsFor === p.id) renderStats();
+    }
+    const onServer = new Set(r.igre.map(g => g && g.id));
+    const missing = store.gamesFor(p.id).filter(g => g.playedAt && !onServer.has(g.id));
+    for (const g of missing) {
+      if (tokens[p.id] !== token) return;
+      const s = await remote.saveGame(token, g);
+      if (s.odjava) { delete tokens[p.id]; return; }
+      if (s.offline) return;
+    }
+  }
+
+  /** Završena igra ide na poslužitelj za svakog prijavljenog igrača; što ne uspije, šalje se pri sljedećoj prijavi. */
+  function uploadGame(rec) {
+    if (!remote) return;
+    for (const p of humans()) {
+      const token = tokens[p.id];
+      if (!token) continue;
+      remote.saveGame(token, rec).then(r => { if (r.odjava && tokens[p.id] === token) delete tokens[p.id]; });
+    }
+  }
+
+  function logoutAll() {
+    for (const id of Object.keys(tokens)) {
+      if (remote) remote.logout(tokens[id]);
+      delete tokens[id];
+    }
   }
 
   // ---------- Izbornik ----------
@@ -272,14 +490,19 @@
     if (!me) return openLogin(0);
     S.players = [me];
     $('menu-hello').textContent = `Bok, ${me.name}!`;
+    renderMenuStats();
+    show('s-menu');
+    const map = M.create($('menu-map'), { categories: S.settings.categories, labels: LABELS, players: mapPlayers() });
+    startIdle(map, me.id, S.settings.categories);
+  }
+
+  function renderMenuStats() {
+    const me = S.me;
     const st = ST.computeStats(me.id, store.gamesFor(me.id));
     $('menu-stats').innerHTML = st.games
       ? figures([[st.games, plural(st.games, 'odigrana igra', 'odigrane igre', 'odigranih igara')],
         [st.winRate + '%', 'pobjeda'], [st.avgRound, 'bodova po rundi'], [st.streak, 'pobjeda zaredom']])
       : '<p class="lead muted">Izvuci slovo, pronađi riječi i skači po otoku. Statistika se puni sama, u pozadini, dok igraš.</p>';
-    show('s-menu');
-    const map = M.create($('menu-map'), { categories: S.settings.categories, labels: LABELS, players: mapPlayers() });
-    startIdle(map, me.id, S.settings.categories);
   }
 
   $('go-bot').addEventListener('click', () => { S.players = [S.players[0], newBot(S.settings.botLevel)]; openSetup(); });
@@ -288,7 +511,7 @@
   $('go-baza').addEventListener('click', () => openBaza());
   $('go-stats').addEventListener('click', () => openStats('menu'));
   $('go-rules').addEventListener('click', () => openRules());
-  $('logout').addEventListener('click', () => { S.players = []; S.me = null; openLogin(0); });
+  $('logout').addEventListener('click', () => { logoutAll(); S.players = []; S.me = null; openLogin(0); });
 
   // ---------- Postavke ----------
   function renderSetup() {
@@ -982,6 +1205,7 @@
       list.forEach(key => learnedNames.push(`${key.split('|')[1]}${humans().length > 1 ? ` (${p.name})` : ''}`));
     }
     store.addGame(rec);
+    uploadGame(rec);
     $('final-learned').hidden = !learnedNames.length;
     $('final-learned').textContent = learnedNames.length ? `Naučeno kroz igru: ${learnedNames.join(', ')}` : '';
 
@@ -1003,9 +1227,12 @@
       `<span class="nm">${esc(r.p.name)}</span><b>${r.t}</b></li>`).join('');
     $('final-rounds').innerHTML = rec.rounds.map(r =>
       `<div><b>${esc(r.letter)}</b>${rec.players.map(p => r.totals[p.id]).join(' : ')}</div>`).join('');
-    $('final-saved').textContent = store.isPersistent()
-      ? (S.net ? 'Igra je spremljena u tvoju statistiku na ovom uređaju.' : 'Igra je spremljena; statistika svakog prijavljenog igrača je ažurirana.')
-      : 'Statistika vrijedi dok je stranica otvorena (pohrana preglednika nije dostupna).';
+    const everywhere = humans().every(p => tokens[p.id]);
+    $('final-saved').textContent = everywhere
+      ? (S.net ? 'Igra je spremljena u tvoju statistiku, koju vidiš na svakom uređaju.' : 'Igra je spremljena; statistika svakog prijavljenog igrača je ažurirana na svakom uređaju.')
+      : store.isPersistent()
+        ? (S.net ? 'Igra je spremljena u tvoju statistiku na ovom uređaju.' : 'Igra je spremljena; statistika svakog prijavljenog igrača je ažurirana.')
+        : 'Statistika vrijedi dok je stranica otvorena (pohrana preglednika nije dostupna).';
     $('rematch').textContent = S.net ? 'Natrag u sobu' : 'Revanš';
     S.game = null;
     show('s-final');

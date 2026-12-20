@@ -6,8 +6,8 @@
  * - Sve se čuva u localStorage pod jednim ključem; ako pohrana nije
  *   dostupna, igra radi iz memorije (podaci nestaju zatvaranjem stranice).
  *
- * Napomena: ovo je prototip. U produkciji PIN se provjerava na poslužitelju
- * (vidi KONCEPT.md, poglavlje o računima).
+ * Kad je podešen poslužitelj (js/racun.js), PIN provjerava poslužitelj, a ovdje
+ * ostaje kopija profila (cacheUser) i igara (importGames) da igra radi i bez mreže.
  */
 (function (root, factory) {
   const api = factory();
@@ -179,7 +179,7 @@
     /** Provjera PIN-a za povratnika. */
     function login(name, pin) {
       const u = data.users[userKey(name)];
-      if (!u) return { error: 'Taj igrač ne postoji.' };
+      if (!u) return { error: 'Taj igrač ne postoji.', missing: true };
       const t = now();
       if (u.lockedUntil > t) {
         return { error: 'Previše pogrešnih pokušaja.', lockedFor: Math.ceil((u.lockedUntil - t) / 1000) };
@@ -206,6 +206,24 @@
       return { user: publicUser(u) };
     }
 
+    /**
+     * Profil koji je potvrdio poslužitelj: spremi ga (ili osvježi) i ovdje,
+     * da se igrač sljedeći put vidi na popisu i može ući i bez mreže.
+     */
+    function cacheUser(name, pin) {
+      const clean = String(name || '').trim();
+      const key = userKey(clean);
+      if (!key) return null;
+      const t = now();
+      const salt = makeSalt();
+      data.users[key] = Object.assign({ createdAt: t }, data.users[key] || {}, {
+        key, name: clean, salt, pinHash: hashPin(salt, String(pin || '')),
+        lastLoginAt: t, failed: 0, lockedUntil: 0
+      });
+      save();
+      return publicUser(data.users[key]);
+    }
+
     /** Igrači s ovog uređaja, zadnje prijavljeni prvi – nudimo ih pri povratku. */
     function recentUsers(limit) {
       return Object.values(data.users)
@@ -218,6 +236,26 @@
       data.games.push(record);
       if (data.games.length > MAX_GAMES) data.games.splice(0, data.games.length - MAX_GAMES);
       save();
+    }
+
+    /** Igre s poslužitelja: dodaje one kojih ovdje još nema. Vraća broj dodanih. */
+    function importGames(list) {
+      if (!Array.isArray(list)) return 0;
+      const have = new Set(data.games.map(g => g.id));
+      let added = 0;
+      for (const g of list) {
+        if (!g || typeof g !== 'object' || typeof g.id !== 'string' || !g.id || have.has(g.id)) continue;
+        if (!Array.isArray(g.players) || !Array.isArray(g.rounds) || !g.totals || typeof g.totals !== 'object') continue;
+        data.games.push(g);
+        have.add(g.id);
+        added++;
+      }
+      if (added) {
+        data.games.sort((a, b) => String(a.playedAt || '').localeCompare(String(b.playedAt || '')));
+        if (data.games.length > MAX_GAMES) data.games.splice(0, data.games.length - MAX_GAMES);
+        save();
+      }
+      return added;
     }
 
     function gamesFor(playerId) {
@@ -234,7 +272,7 @@
     }
 
     return {
-      register, login, getUser, recentUsers, addGame, gamesFor, getPref, setPref,
+      register, login, cacheUser, getUser, recentUsers, addGame, importGames, gamesFor, getPref, setPref,
       isPersistent: () => persistent
     };
   }

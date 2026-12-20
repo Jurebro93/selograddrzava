@@ -32,16 +32,29 @@
       <h2>Dobro došli natrag</h2>
       <p class="muted">Odaberi svoje ime (ili svoju kućicu na karti) i potvrdi ga sigurnosnim PIN-om.</p>
       <div id="recent-list" class="chips users"></div>
-      <button type="button" id="show-reg" class="link">Nisi na popisu? Novi igrač</button>
+      <div class="row tight">
+        <button type="button" id="show-login" class="link">Nisi na popisu? Prijavi se imenom</button>
+        <button type="button" id="show-reg" class="link">Novi igrač</button>
+      </div>
+    </div>
+
+    <div id="auth-tabs" class="seg tabs" role="group" aria-label="Prijava ili novi profil" hidden>
+      <button type="button" id="tab-login" aria-pressed="false">Već imam profil</button>
+      <button type="button" id="tab-reg" aria-pressed="true">Novi igrač</button>
     </div>
 
     <form id="pin-form" class="card narrow" hidden>
       <h2 id="pin-title">Bok!</h2>
+      <p id="pin-lead" class="muted" hidden></p>
+      <div id="pin-name-wrap" hidden>
+        <label for="pin-name">Korisničko ime</label>
+        <input id="pin-name" maxlength="16" autocomplete="username" autocapitalize="none" spellcheck="false">
+      </div>
       <label for="pin-input">Tvoj sigurnosni PIN</label>
       <input id="pin-input" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">
       <p id="pin-msg" class="msg" role="alert"></p>
       <div class="row">
-        <button type="submit" class="btn primary">Potvrdi</button>
+        <button type="submit" id="pin-submit" class="btn primary">Potvrdi</button>
         <button type="button" id="pin-cancel" class="btn">Nisam ja</button>
       </div>
     </form>
@@ -55,10 +68,10 @@
         <input id="reg-pin" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">
         <button type="button" id="reg-newpin" class="btn">Drugi PIN</button>
       </div>
-      <p class="muted">Igra ti je predložila PIN: zapamti ga ili upiši svoj. Kad se vratiš, igra će ti ponuditi tvoje ime, a PIN potvrđuje da si to ti.</p>
+      <p id="reg-help" class="muted">Igra ti je predložila PIN: zapamti ga ili upiši svoj. Kad se vratiš, igra će ti ponuditi tvoje ime, a PIN potvrđuje da si to ti.</p>
       <p id="reg-msg" class="msg" role="alert"></p>
       <div class="row">
-        <button type="submit" class="btn primary">Registriraj se</button>
+        <button type="submit" id="reg-submit" class="btn primary">Registriraj se</button>
         <button type="button" id="reg-cancel" class="btn" hidden>Natrag na popis</button>
       </div>
     </form>
@@ -359,6 +372,7 @@
       <h2><span class="rn">2</span>Priprema</h2>
       <ul>
         <li>Igra <b>2 do 6 igrača</b>: ljudi koji igraju na ovom uređaju i računala, ili u <b>online sobi</b> svatko na svom mobitelu. Svaka osoba igra pod svojim profilom (korisničko ime i PIN), pa se njezini rezultati spremaju u statistiku.</li>
+        <li>Na javnoj stranici igre profil se sprema na poslužitelju: s istim imenom i PIN-om prijaviš se na bilo kojem uređaju (<b>Već imam profil</b>) i dobiješ svoju statistiku. Nakon 5 pogrešnih PIN-ova profil se zaključava na neko vrijeme, a svako novo zaključavanje traje dulje.</li>
         <li>Prije igre birate <b>kategorije</b> (najmanje 3), <b>broj rundi</b> (3, 5, 7 ili 10) i <b>vrijeme po rundi</b> (od 60 sekundi do 3 minute).</li>
         <li>Izvlače se slova hrvatske abecede. <b>Teška slova</b> Ć, Dž, Đ, Lj i Nj uključuju se po želji. Q, W, X i Y nisu u hrvatskoj abecedi, pa se ne izvlače.</li>
       </ul>
@@ -498,6 +512,8 @@
 <script src="js/pravila.js"></script>
 <script src="js/rjecnik.js"></script>
 <script src="js/korisnici.js"></script>
+<script src="js/config.js"></script>
+<script src="js/racun.js"></script>
 <script src="js/statistika.js"></script>
 <script src="js/racunalo.js"></script>
 <script src="js/karta.js"></script>

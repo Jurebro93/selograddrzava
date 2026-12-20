@@ -155,7 +155,10 @@ Cilj je da igrač uđe u igru za 10 sekundi, ali da njegov profil i statistika o
 - Uređaj dobiva **token** koji pamti zadnje igrače, tako da se ime nudi i nakon zatvaranja aplikacije.
 - **Oporavak** ide preko neobaveznog e-maila ili kôda za oporavak koji se prikaže jednom. Ako se ni to ne koristi, profil se može zaključati, ali ne i izgubiti.
 - Korisničko ime je jedinstveno globalno, uz filtar uvredljivih imena.
-- U prototipu se sve čuva lokalno u pregledniku (PIN samo kao SHA-256 sažetak sa soli), što je dovoljno za koncept, ali nije sigurnost za produkciju.
+- **U prototipu (javna stranica):** računi su u besplatnoj Supabase bazi. Tablice su zatvorene, a igra zove samo četiri javne funkcije: registracija, prijava, spremanje igre i popis igara. PIN se sprema kao bcrypt sažetak i provjerava na poslužitelju. Nakon 5 pogrešnih pokušaja profil se zaključava na 1 minutu, a svako sljedeće zaključavanje traje dvostruko dulje, najviše sat vremena. Nakon prijave uređaj dobiva token sesije koji vrijedi 30 dana od zadnjeg korištenja; igra ga drži samo dok je stranica otvorena.
+- Preglednik čuva kopiju profila i igara, pa se ime nudi pri povratku i igra radi kad poslužitelj ne odgovara. Igre odigrane bez mreže šalju se pri sljedećoj prijavi, a profil napravljen bez mreže prenosi se na poslužitelj ako je ime još slobodno.
+- Unutar Claudea stranica ne smije zvati druge adrese, pa tamo profili ostaju samo u pregledniku.
+- Još nedostaje: ograničenje po IP adresi, oporavak profila i filtar imena. PIN od 4 znamenke štiti od slučajne zamjene, ne od upornog napadača: tko ima pristup pregledniku, iz lokalne kopije može doći do PIN-a.
 
 ---
 
@@ -235,7 +238,7 @@ Igrač ne mora ništa raditi. Svaka završena igra sprema se kao **zapis događa
 Prototip dokazuje osnovnu petlju, prijavu i statistiku. Otvara se u pregledniku i ne treba instalaciju (vidi `README.md`).
 
 **Što radi:**
-- Prijava **korisničkim imenom i predloženim PIN-om**. Pri povratku igra nudi imena s uređaja, a prijava se potvrđuje PIN-om. Nakon 5 krivih pokušaja profil se zaključava na 60 s.
+- Prijava **korisničkim imenom i predloženim PIN-om**, na poslužitelju (Supabase), pa se igrač s istim imenom i PIN-om prijavljuje na bilo kojem uređaju i dobiva svoju statistiku („Već imam profil”). Pri povratku igra nudi imena s uređaja. Nakon 5 krivih pokušaja profil se zaključava, svaki put dulje. Bez mreže igra radi s kopijom profila iz preglednika.
 - **2 do 6 igrača:** ljudi na istom uređaju (*pass-and-play*, svaki pod svojim profilom) i računala (3 razine, svako s vlastitom razinom). Prvi STOP određuje vrijeme svima nakon njega, a redoslijed se mijenja svake runde.
 - **Pravilnik u igri** („Pravila igre” na prijavi, u izborniku i u postavkama): cilj, tijek runde, bodovanje s primjerom za tri igrača, što vrijedi, sporne riječi, igra u društvu, karta, razine računala i kraj igre. Primjer iz pravilnika provjerava se automatskim testom, pa se pravilnik i igra ne mogu razići.
 - Točna pravila: izvlačenje slova bez ponavljanja, STOP tek kad su sva polja puna, bodovanje 0/5/10/15, Dž/Lj/Nj kao jedno slovo, opraštanje kvačica, zamjenski nazivi.
@@ -247,11 +250,11 @@ Prototip dokazuje osnovnu petlju, prijavu i statistiku. Otvara se u pregledniku 
 - **Online soba za 2 do 6 igrača**, svatko na svom mobitelu: domaćin napravi sobu i dobije kod od 4 znaka, ostali ga upišu. Svi pišu istovremeno, kvačice ostalih stižu uživo (bez riječi), prvi STOP zaključava sve, a o spornim riječima glasaju ostali igrači (neriješeno odlučuje sudac računalo). Igrač koji ispadne vraća se s istim imenom. Radi kad je igra otvorena unutar Claudea, preko sobe uživo; stanje igre drži domaćinov uređaj, a svaki uređaj sam računa iste bodove.
 - **Baza odgovora i zanimljivosti** (oko 720 zanimljivosti, svaka država s glavnim gradom) nakon svake runde i u izborniku, s bilježenjem naučenih riječi.
 
-**Što još nije u prototipu:** rang liste, dnevni izazov, poslužiteljska prijava, online soba izvan Claudea (treba vlastiti poslužitelj) i nastavak igre kad domaćin izađe.
+**Što još nije u prototipu:** rang liste, dnevni izazov, oporavak profila, online soba izvan Claudea (treba vlastiti poslužitelj ili Supabase Realtime) i nastavak igre kad domaćin izađe.
 
 **Sljedeći koraci:**
-1. Online soba na vlastitom poslužitelju (WebSocket), da radi i u običnom pregledniku, uz mjerodavni sat poslužitelja i preuzimanje domaćina.
-2. Prijava na poslužitelju (PIN + token uređaja + oporavak).
+1. Online soba izvan Claudea (Supabase Realtime ili vlastiti WebSocket poslužitelj), da radi i na javnoj stranici, uz mjerodavni sat poslužitelja i preuzimanje domaćina.
+2. Oporavak profila (kôd za oporavak) i ograničenje pokušaja po IP adresi.
 3. Dnevni izazov i rang lista prijatelja.
 4. AI sudac na poslužitelju s pamćenjem presuda i rastom rječnika.
 5. Napredovanje, postignuća i prvi tematski paket.
