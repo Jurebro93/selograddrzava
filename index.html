@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STOP! Grad, Država, Selo</title>
+<meta name="claude:search" content="Igriva verzija klasične igre papira i olovke Grad, Država, Selo, poznate i kao Grad-Država-Rijeka-Selo-Stvar ili Stadt Land Fluss. Izvlači se slovo, dva igrača upisuju grad, državu, selo, rijeku i ostale kategorije na to slovo, viču STOP i boduju se 0, 5, 10 ili 15 bodova. Igra se protiv računala ili udvoje na istom uređaju, uz prijavu korisničkim imenom i PIN-om te statistiku igrača. Izgleda kao bilježnica na kockice s plavom kemijskom i crvenim znakom STOP.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Nunito:wght@400;600;800;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="octa">STOP!</span><span>Grad · Država · Selo</span></div>
+  <div id="who" class="who"></div>
+</header>
+
+<main>
+  <!-- PRIJAVA -->
+  <section id="s-login" class="screen" hidden>
+    <p class="slot" id="login-slot">Igrač 1</p>
+    <h1 class="hand" id="login-title">Tko igra?</h1>
+
+    <div id="login-recent" hidden>
+      <h2>Dobro došli natrag</h2>
+      <p class="muted">Odaberi svoje ime i potvrdi ga sigurnosnim PIN-om.</p>
+      <div id="recent-list" class="chips users"></div>
+      <button type="button" id="show-reg" class="link">Nisi na popisu? Novi igrač</button>
+    </div>
+
+    <form id="pin-form" class="card" hidden>
+      <h2 id="pin-title">Bok!</h2>
+      <label for="pin-input">Tvoj sigurnosni PIN</label>
+      <input id="pin-input" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">
+      <p id="pin-msg" class="msg" role="alert"></p>
+      <div class="row">
+        <button type="submit" class="btn primary">Potvrdi</button>
+        <button type="button" id="pin-cancel" class="btn ghost">Nisam ja</button>
+      </div>
+    </form>
+
+    <form id="reg-form" class="card" hidden>
+      <h2>Novi igrač</h2>
+      <label for="reg-name">Korisničko ime</label>
+      <input id="reg-name" maxlength="16" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="npr. Ana_88">
+      <label for="reg-pin">Sigurnosni PIN</label>
+      <div class="row tight">
+        <input id="reg-pin" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">
+        <button type="button" id="reg-newpin" class="btn ghost">Drugi PIN</button>
+      </div>
+      <p class="muted">Igra ti je predložila PIN – zapamti ga ili upiši svoj. Kad se vratiš, igra će ti ponuditi tvoje ime, a PIN potvrđuje da si to ti.</p>
+      <p id="reg-msg" class="msg" role="alert"></p>
+      <div class="row">
+        <button type="submit" class="btn primary">Registriraj se</button>
+        <button type="button" id="reg-cancel" class="btn ghost" hidden>Natrag na popis</button>
+      </div>
+    </form>
+
+    <button type="button" id="login-back" class="link" hidden>Natrag na izbornik</button>
+    <p id="storage-note" class="note"></p>
+  </section>
+
+  <!-- IZBORNIK -->
+  <section id="s-menu" class="screen" hidden>
+    <h1 class="hand" id="menu-hello">Bok!</h1>
+    <div id="menu-stats"></div>
+    <div class="choices">
+      <button type="button" class="choice" id="go-bot">
+        <strong>Protiv računala</strong>
+        <span>Isto slovo, isti sat. Računalo smije viknuti STOP čim popuni sva polja.</span>
+      </button>
+      <button type="button" class="choice" id="go-local">
+        <strong>Dva igrača</strong>
+        <span>Na istom uređaju. Svatko piše u svom potezu, drugi ne gleda.</span>
+      </button>
+    </div>
+    <div class="row">
+      <button type="button" class="btn ghost" id="go-stats">Moja statistika</button>
+      <button type="button" class="btn ghost" id="logout">Odjava</button>
+    </div>
+  </section>
+
+  <!-- POSTAVKE -->
+  <section id="s-setup" class="screen" hidden>
+    <p class="slot" id="setup-mode"></p>
+    <h1 class="hand" id="setup-vs"></h1>
+    <fieldset id="bot-level-set">
+      <legend>Računalo</legend>
+      <div class="seg" id="bot-level"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Kategorije <span id="cat-count" class="muted"></span></legend>
+      <div class="chips" id="cat-list"></div>
+      <div class="row tight">
+        <button type="button" class="link" id="cat-default">Zadane</button>
+        <button type="button" class="link" id="cat-classic">Sve klasične</button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Broj rundi</legend>
+      <div class="seg" id="round-count"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Vrijeme po rundi</legend>
+      <div class="seg" id="round-time"></div>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="hard-letters"> Uključi i teška slova: Ć, Dž, Đ, Lj, Nj</label>
+    <p id="setup-msg" class="msg" role="alert"></p>
+    <div class="row">
+      <button type="button" class="btn primary" id="start-game">Izvuci prvo slovo</button>
+      <button type="button" class="btn ghost" id="setup-back">Natrag</button>
+    </div>
+  </section>
+
+  <!-- PREDAJA UREĐAJA (dva igrača) -->
+  <section id="s-handoff" class="screen center" hidden>
+    <p class="slot" id="handoff-round"></p>
+    <h1 class="hand" id="handoff-title"></h1>
+    <p id="handoff-text" class="lead"></p>
+    <button type="button" class="btn primary big" id="handoff-go">Kreni</button>
+  </section>
+
+  <!-- RUNDA -->
+  <section id="s-round" class="screen" hidden>
+    <div class="round-head">
+      <div class="note-card" aria-live="polite"><span>Slovo</span><b id="letter">A</b></div>
+      <div class="round-info">
+        <p class="slot" id="round-no"></p>
+        <p class="hand writer" id="round-player"></p>
+        <div class="timer" role="progressbar" aria-label="Preostalo vrijeme" aria-valuemin="0" aria-valuemax="100"><i id="timer-bar"></i></div>
+        <p class="timer-text"><span id="timer-text"></span> <span id="bot-progress" class="muted"></span></p>
+      </div>
+    </div>
+    <form id="answer-form" class="answers" autocomplete="off"></form>
+    <div class="stop-wrap">
+      <button type="button" id="stop-btn" class="stop" disabled>STOP</button>
+      <p id="stop-hint" class="muted">STOP smiješ viknuti tek kad popuniš sva polja.</p>
+    </div>
+    <button type="button" class="link quit" id="quit-round">Prekini igru</button>
+  </section>
+
+  <!-- REZULTATI RUNDE -->
+  <section id="s-review" class="screen" hidden>
+    <p class="slot" id="review-round"></p>
+    <h1 class="hand" id="review-title"></h1>
+    <p id="review-stop" class="muted"></p>
+    <div id="review-ai" class="ai-box" hidden>
+      <button type="button" class="btn" id="ai-btn">Pitaj AI suca</button>
+      <span id="ai-msg" class="muted"></span>
+    </div>
+    <div id="review-list" class="review"></div>
+    <div id="review-total" class="totals"></div>
+    <p id="review-pending" class="msg"></p>
+    <div class="row">
+      <button type="button" class="btn primary" id="review-next">Sljedeća runda</button>
+      <button type="button" class="link quit" id="quit-review">Prekini igru</button>
+    </div>
+  </section>
+
+  <!-- KRAJ IGRE -->
+  <section id="s-final" class="screen center" hidden>
+    <p class="slot">Kraj igre</p>
+    <h1 class="hand" id="final-title"></h1>
+    <div id="final-score" class="final-score"></div>
+    <div id="final-rounds" class="round-strip"></div>
+    <p class="muted" id="final-saved"></p>
+    <div class="row centered">
+      <button type="button" class="btn primary" id="rematch">Revanš</button>
+      <button type="button" class="btn ghost" id="final-stats">Statistika</button>
+      <button type="button" class="btn ghost" id="final-menu">Izbornik</button>
+    </div>
+  </section>
+
+  <!-- STATISTIKA -->
+  <section id="s-stats" class="screen" hidden>
+    <div class="seg" id="stats-who"></div>
+    <h1 class="hand" id="stats-title"></h1>
+    <div id="stats-body"></div>
+    <div class="row"><button type="button" class="btn ghost" id="stats-back">Natrag</button></div>
+  </section>
+</main>
+
+<div id="overlay" class="overlay" hidden>
+  <div class="octa big">STOP!</div>
+  <p id="overlay-text"></p>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="js/pravila.js"></script>
+<script src="js/rjecnik.js"></script>
+<script src="js/korisnici.js"></script>
+<script src="js/statistika.js"></script>
+<script src="js/racunalo.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

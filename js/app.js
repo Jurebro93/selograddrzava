@@ -1,0 +1,745 @@
+/*
+ * Sučelje igre: prijava, izbornik, postavke, runde, usporedba, kraj igre i statistika.
+ * Ovisi o: Pravila, Rjecnik, Korisnici, Statistika, Racunalo.
+ */
+{
+  const P = window.Pravila, R = window.Rjecnik, K = window.Korisnici, ST = window.Statistika, B = window.Racunalo;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const reduceMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  const index = P.buildIndex(R.WORDS);
+  const CAT = Object.fromEntries(R.CATEGORIES.map(c => [c.key, c]));
+  const DEFAULT_CATS = R.CATEGORIES.filter(c => c.default).map(c => c.key);
+  const ALPHABET = ['A', 'B', 'C', 'Č', 'Ć', 'D', 'Dž', 'Đ', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'Lj',
+    'M', 'N', 'Nj', 'O', 'P', 'R', 'S', 'Š', 'T', 'U', 'V', 'Z', 'Ž'];
+
+  let backend = null;
+  try { backend = window.localStorage; backend.getItem('gds.probe'); } catch (e) { backend = null; }
+  const store = K.createStore(backend);
+
+  const saved = store.getPref('settings', {}) || {};
+  const S = {
+    players: [null, null],
+    mode: 'bot',
+    slot: 0,
+    recent: [],
+    pending: null,
+    settings: {
+      categories: (Array.isArray(saved.categories) ? saved.categories : DEFAULT_CATS).filter(k => CAT[k]),
+      rounds: [3, 5, 7, 10].includes(saved.rounds) ? saved.rounds : 5,
+      roundTime: [60, 90, 120, 180].includes(saved.roundTime) ? saved.roundTime : 90,
+      hard: !!saved.hard,
+      botLevel: B.LEVELS[saved.botLevel] ? saved.botLevel : 'srednje'
+    },
+    game: null,
+    timer: null,
+    spin: null,
+    ai: null,
+    statsFor: null,
+    statsBack: 'menu'
+  };
+  if (S.settings.categories.length < 3) S.settings.categories = DEFAULT_CATS.slice();
+
+  // ---------- Pomoćne ----------
+  function show(id) {
+    document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
+    window.scrollTo(0, 0);
+    $('who').innerHTML = S.players.filter(Boolean).map(p => `<span>${esc(p.name)}</span>`).join('');
+  }
+
+  let toastTimer = null;
+  function toast(text, ms) {
+    const t = $('toast');
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, ms || 3500);
+  }
+
+  function ago(ts) {
+    const d = Math.floor((Date.now() - ts) / 1000);
+    if (d < 60) return 'upravo sada';
+    if (d < 3600) return `prije ${Math.floor(d / 60)} min`;
+    if (d < 86400) return `prije ${Math.floor(d / 3600)} h`;
+    const days = Math.floor(d / 86400);
+    return days === 1 ? 'jučer' : `prije ${days} dana`;
+  }
+
+  function fmtDate(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('hr-HR', { day: 'numeric', month: 'numeric' }) + ' ' +
+      d.toLocaleTimeString('hr-HR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  // Hrvatska množina: 1 riječ, 2–4 riječi, 5+ riječi.
+  function plural(n, one, few, many) {
+    const m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+  }
+
+  // Brojevi s hrvatskim decimalnim zarezom.
+  const num = n => (typeof n === 'number' ? n.toLocaleString('hr-HR') : n);
+
+  function figures(items) {
+    return `<div class="figures">${items.map(([v, l]) => `<div class="fig"><b>${esc(num(v))}</b><span>${esc(l)}</span></div>`).join('')}</div>`;
+  }
+
+  function seg(id, options, current, onPick) {
+    const el = $(id);
+    el.innerHTML = options.map(([v, label]) =>
+      `<button type="button" data-v="${esc(v)}" aria-pressed="${String(v) === String(current)}">${esc(label)}</button>`).join('');
+    el.onclick = e => {
+      const b = e.target.closest('button[data-v]');
+      if (!b) return;
+      el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      onPick(b.dataset.v);
+    };
+  }
+
+  function stopTimer() {
+    clearInterval(S.timer);
+    clearInterval(S.spin);
+    S.timer = null;
+    S.spin = null;
+  }
+
+  // ---------- Prijava: korisničko ime + PIN ----------
+  function openLogin(slot) {
+    S.slot = slot;
+    S.pending = null;
+    $('login-slot').textContent = slot === 0 ? 'Igrač 1' : 'Igrač 2';
+    $('login-title').textContent = slot === 0 ? 'Tko igra?' : 'Tko je drugi igrač?';
+    const taken = slot === 1 && S.players[0] ? S.players[0].key : null;
+    S.recent = store.recentUsers().filter(u => u.key !== taken);
+    $('recent-list').innerHTML = S.recent.map(u =>
+      `<button type="button" class="chip" data-key="${esc(u.key)}"><span class="avatar">${esc(P.firstLetter(u.name))}</span>` +
+      `<span>${esc(u.name)}<br><small>${esc(ago(u.lastLoginAt))}</small></span></button>`).join('');
+    const hasRecent = S.recent.length > 0;
+    $('login-recent').hidden = !hasRecent;
+    $('pin-form').hidden = true;
+    $('reg-form').hidden = hasRecent;
+    $('reg-cancel').hidden = !hasRecent;
+    $('login-back').hidden = slot === 0;
+    $('reg-name').value = '';
+    $('reg-pin').value = K.generatePin();
+    $('reg-msg').textContent = '';
+    $('storage-note').textContent = store.isPersistent()
+      ? 'Prototip: profili i statistika spremaju se samo u ovom pregledniku, na ovom uređaju.'
+      : 'Pohrana preglednika nije dostupna: profili i statistika vrijede samo dok je stranica otvorena.';
+    show('s-login');
+  }
+
+  $('recent-list').addEventListener('click', e => {
+    const b = e.target.closest('[data-key]');
+    const u = b && S.recent.find(x => x.key === b.dataset.key);
+    if (!u) return;
+    S.pending = u;
+    $('pin-title').textContent = `Bok, ${u.name}!`;
+    $('pin-input').value = '';
+    $('pin-msg').textContent = '';
+    $('login-recent').hidden = true;
+    $('reg-form').hidden = true;
+    $('pin-form').hidden = false;
+    $('pin-input').focus();
+  });
+
+  function submitPin() {
+    if (!S.pending) return;
+    const res = store.login(S.pending.name, $('pin-input').value);
+    $('pin-input').value = '';
+    if (res.user) return loggedIn(res.user, null);
+    $('pin-msg').textContent = res.lockedFor
+      ? `${res.error} Pokušaj ponovno za ${res.lockedFor} s.`
+      : res.attemptsLeft != null ? `${res.error} Preostalo pokušaja: ${res.attemptsLeft}.` : res.error;
+  }
+
+  $('pin-input').addEventListener('input', e => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+    if (e.target.value.length === 4) submitPin();
+  });
+  $('pin-form').addEventListener('submit', e => { e.preventDefault(); submitPin(); });
+  $('pin-cancel').addEventListener('click', () => openLogin(S.slot));
+
+  $('show-reg').addEventListener('click', () => {
+    $('login-recent').hidden = true;
+    $('reg-form').hidden = false;
+    $('reg-name').focus();
+  });
+  $('reg-cancel').addEventListener('click', () => openLogin(S.slot));
+  $('reg-newpin').addEventListener('click', () => { $('reg-pin').value = K.generatePin(); });
+  $('reg-pin').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); });
+  $('reg-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const pin = $('reg-pin').value;
+    const res = store.register($('reg-name').value, pin);
+    if (res.error) { $('reg-msg').textContent = res.error; return; }
+    loggedIn(res.user, pin);
+  });
+  $('login-back').addEventListener('click', () => openMenu());
+
+  function loggedIn(user, newPin) {
+    S.players[S.slot] = { id: user.id, key: user.key, name: user.name, bot: false };
+    if (newPin) toast(`Profil ${user.name} je spremljen. Tvoj PIN je ${newPin} – zapamti ga!`, 7000);
+    else toast(`Dobro došli natrag, ${user.name}!`);
+    if (S.slot === 0) openMenu(); else openSetup();
+  }
+
+  // ---------- Izbornik ----------
+  function openMenu() {
+    stopTimer();
+    S.game = null;
+    S.players[1] = null;
+    const me = S.players[0];
+    if (!me) return openLogin(0);
+    $('menu-hello').textContent = `Bok, ${me.name}!`;
+    const st = ST.computeStats(me.id, store.gamesFor(me.id));
+    $('menu-stats').innerHTML = st.games
+      ? figures([[st.games, plural(st.games, 'odigrana igra', 'odigrane igre', 'odigranih igara')],
+        [st.winRate + '%', 'pobjeda'], [st.avgRound, 'bodova po rundi'], [st.streak, 'pobjeda zaredom']])
+      : '<p class="muted">Još nema odigranih igara. Statistika se puni sama, u pozadini, dok igraš.</p>';
+    show('s-menu');
+  }
+
+  $('go-bot').addEventListener('click', () => { S.mode = 'bot'; S.players[1] = null; openSetup(); });
+  $('go-local').addEventListener('click', () => { S.mode = 'local'; openLogin(1); });
+  $('go-stats').addEventListener('click', () => openStats('menu'));
+  $('logout').addEventListener('click', () => { S.players = [null, null]; openLogin(0); });
+
+  // ---------- Postavke ----------
+  function renderCats() {
+    $('cat-list').innerHTML = R.CATEGORIES.map(c =>
+      `<button type="button" class="chip" data-k="${c.key}" aria-pressed="${S.settings.categories.includes(c.key)}">${esc(c.label)}</button>`).join('');
+    const n = S.settings.categories.length;
+    $('cat-count').textContent = `(${n} ${plural(n, 'odabrana', 'odabrane', 'odabranih')})`;
+    $('setup-msg').textContent = n < 3 ? 'Odaberi barem 3 kategorije.' : '';
+    $('start-game').disabled = n < 3;
+  }
+
+  $('cat-list').addEventListener('click', e => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    const k = b.dataset.k, list = S.settings.categories;
+    S.settings.categories = list.includes(k)
+      ? list.filter(x => x !== k)
+      : R.CATEGORIES.map(c => c.key).filter(x => x === k || list.includes(x));
+    renderCats();
+  });
+  $('cat-default').addEventListener('click', () => { S.settings.categories = DEFAULT_CATS.slice(); renderCats(); });
+  $('cat-classic').addEventListener('click', () => { S.settings.categories = R.CATEGORIES.filter(c => c.classic).map(c => c.key); renderCats(); });
+  $('hard-letters').addEventListener('change', e => { S.settings.hard = e.target.checked; });
+
+  function openSetup() {
+    const [a, b] = S.players;
+    $('setup-mode').textContent = S.mode === 'bot' ? 'Igra protiv računala' : 'Dva igrača, jedan uređaj';
+    $('setup-vs').textContent = S.mode === 'bot' ? `${a.name} i računalo` : `${a.name} i ${b.name}`;
+    $('bot-level-set').hidden = S.mode !== 'bot';
+    seg('bot-level', Object.entries(B.LEVELS).map(([k, v]) => [k, v.label]), S.settings.botLevel, v => { S.settings.botLevel = v; });
+    seg('round-count', [[3, '3'], [5, '5'], [7, '7'], [10, '10']], S.settings.rounds, v => { S.settings.rounds = +v; });
+    seg('round-time', [[60, '60 s'], [90, '90 s'], [120, '2 min'], [180, '3 min']], S.settings.roundTime, v => { S.settings.roundTime = +v; });
+    $('hard-letters').checked = S.settings.hard;
+    renderCats();
+    show('s-setup');
+  }
+
+  $('setup-back').addEventListener('click', () => openMenu());
+  $('start-game').addEventListener('click', () => startGame());
+
+  // ---------- Igra ----------
+  function startGame() {
+    const st = S.settings;
+    store.setPref('settings', st);
+    if (S.mode === 'bot') {
+      const lvl = B.LEVELS[st.botLevel];
+      S.players[1] = { id: 'bot:' + st.botLevel, key: null, name: `Računalo (${lvl.label.toLowerCase()})`, bot: true };
+    }
+    const players = S.players.map(p => ({ id: p.id, name: p.name, bot: p.bot }));
+    S.game = {
+      pool: P.STANDARD_LETTERS.concat(st.hard ? P.HARD_LETTERS : []),
+      used: [],
+      idx: 0,
+      cur: null,
+      record: {
+        id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        playedAt: null,
+        mode: S.mode,
+        botLevel: S.mode === 'bot' ? st.botLevel : null,
+        categories: st.categories.slice(),
+        roundCount: st.rounds,
+        roundTime: st.roundTime,
+        players,
+        rounds: [],
+        totals: Object.fromEntries(players.map(p => [p.id, 0])),
+        winner: null
+      }
+    };
+    nextRound();
+  }
+
+  function nextRound() {
+    const g = S.game, rec = g.record;
+    if (g.idx >= rec.roundCount) return finishGame();
+    const letter = P.drawLetter(g.pool, g.used);
+    g.used.push(letter);
+    const limitMs = rec.roundTime * 1000;
+    g.cur = {
+      letter, limitMs, turn: 0,
+      // Dva igrača: tko piše prvi, izmjenjuje se svake runde.
+      order: S.mode === 'local' ? (g.idx % 2 === 0 ? [0, 1] : [1, 0]) : [0],
+      raw: {}, timeMs: {}, stops: [], stopBy: null, firstStopMs: null, cells: null, totals: null,
+      bot: S.mode === 'bot' ? B.planRound(rec.botLevel, letter, rec.categories, index, limitMs) : null
+    };
+    if (S.mode === 'local') openHandoff(); else startTurn();
+  }
+
+  // Tko vikne STOP, određuje tempo: drugi igrač dobiva najviše toliko vremena.
+  function turnLimit(c) {
+    return c.turn === 1 && c.firstStopMs != null ? Math.max(5000, Math.min(c.limitMs, c.firstStopMs)) : c.limitMs;
+  }
+
+  function openHandoff() {
+    const g = S.game, c = g.cur;
+    const p = S.players[c.order[c.turn]];
+    const limit = Math.round(turnLimit(c) / 1000);
+    $('handoff-round').textContent = `Runda ${g.idx + 1} od ${g.record.roundCount}`;
+    $('handoff-title').textContent = `Na redu: ${p.name}`;
+    if (c.turn === 0) {
+      $('handoff-text').textContent = `Drugi igrač neka ne gleda u ekran. Slovo se otkriva kad dodirneš Kreni. ` +
+        `Imaš ${limit} s – ako vikneš STOP ranije, protivnik dobiva samo toliko vremena.`;
+    } else {
+      const prev = S.players[c.order[0]];
+      $('handoff-text').textContent = c.firstStopMs != null
+        ? `${prev.name}: STOP nakon ${limit} s. Toliko vremena imaš i ti. Slovo je isto.`
+        : `${prev.name}: vrijeme je isteklo bez STOP-a. I ti imaš ${limit} s. Slovo je isto.`;
+    }
+    show('s-handoff');
+    $('handoff-go').focus();
+  }
+  $('handoff-go').addEventListener('click', () => startTurn());
+
+  function startTurn() {
+    const g = S.game, c = g.cur, rec = g.record;
+    const p = S.players[c.order[c.turn]];
+    c.active = c.order[c.turn];
+    c.turnLimit = turnLimit(c);
+    $('round-no').textContent = `Runda ${g.idx + 1} od ${rec.roundCount}`;
+    $('round-player').textContent = S.mode === 'bot' ? `${p.name} i računalo pišu` : `Piše: ${p.name}`;
+    $('bot-progress').textContent = '';
+    $('answer-form').innerHTML = rec.categories.map((k, i) =>
+      `<div><label for="in-${k}">${esc(CAT[k].label)}</label>` +
+      `<input id="in-${k}" data-k="${k}" maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" ` +
+      `enterkeyhint="${i === rec.categories.length - 1 ? 'done' : 'next'}" disabled></div>`).join('');
+    $('stop-btn').disabled = true;
+    $('stop-hint').textContent = 'STOP smiješ viknuti tek kad popuniš sva polja.';
+    setTimer(1, c.turnLimit);
+    show('s-round');
+    revealLetter(c.letter, beginClock);
+  }
+
+  function revealLetter(letter, done) {
+    const el = $('letter'), card = el.parentElement;
+    card.classList.remove('pop');
+    if (reduceMotion) { el.textContent = letter; done(); return; }
+    const pool = S.game.pool;
+    let n = 0;
+    card.classList.add('spin');
+    S.spin = setInterval(() => {
+      el.textContent = pool[Math.floor(Math.random() * pool.length)];
+      if (++n < 14) return;
+      clearInterval(S.spin);
+      S.spin = null;
+      el.textContent = letter;
+      card.classList.remove('spin');
+      void card.offsetWidth;
+      card.classList.add('pop');
+      done();
+    }, 65);
+  }
+
+  function beginClock() {
+    const c = S.game.cur;
+    const inputs = $('answer-form').querySelectorAll('input');
+    inputs.forEach(i => { i.disabled = false; i.placeholder = c.letter + '…'; });
+    if (inputs[0]) inputs[0].focus();
+    c.t0 = performance.now();
+    clearInterval(S.timer);
+    S.timer = setInterval(tick, 100);
+    tick();
+  }
+
+  function setTimer(frac, ms) {
+    const bar = $('timer-bar');
+    bar.style.width = (Math.max(0, frac) * 100).toFixed(1) + '%';
+    bar.parentElement.classList.toggle('warn', ms < 10000);
+    bar.parentElement.setAttribute('aria-valuenow', String(Math.round(frac * 100)));
+    const s = Math.ceil(ms / 1000);
+    $('timer-text').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function tick() {
+    const c = S.game && S.game.cur;
+    if (!c || !S.timer) return;
+    const el = performance.now() - c.t0;
+    const left = Math.max(0, c.turnLimit - el);
+    setTimer(left / c.turnLimit, left);
+    if (c.bot) {
+      const n = c.bot.schedule.filter(x => x.atMs <= el).length;
+      $('bot-progress').textContent = `· računalo: ${n}/${S.game.record.categories.length}`;
+      if (c.bot.complete && el >= c.bot.finishMs) return endTurn('bot');
+    }
+    if (left <= 0) endTurn('time');
+  }
+
+  function updateStop() {
+    const inputs = [...$('answer-form').querySelectorAll('input')];
+    const filled = inputs.filter(i => i.value.trim()).length;
+    const all = filled === inputs.length;
+    $('stop-btn').disabled = !all || !S.timer;
+    $('stop-hint').textContent = all
+      ? 'Sve je popunjeno – viči STOP!'
+      : `Popunjeno ${filled} od ${inputs.length}. STOP smiješ viknuti tek kad popuniš sva polja.`;
+  }
+
+  $('answer-form').addEventListener('input', updateStop);
+  $('answer-form').addEventListener('submit', e => e.preventDefault());
+  $('answer-form').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    const inputs = [...$('answer-form').querySelectorAll('input')];
+    const i = inputs.indexOf(e.target);
+    const next = inputs.slice(i + 1).concat(inputs.slice(0, i)).find(x => !x.value.trim());
+    if (next) next.focus();
+    else if (!$('stop-btn').disabled) $('stop-btn').focus();
+  });
+  $('stop-btn').addEventListener('click', () => { if (S.timer) endTurn('self'); });
+
+  function endTurn(reason) {
+    const g = S.game, c = g.cur;
+    stopTimer();
+    const elapsed = Math.min(performance.now() - c.t0, c.turnLimit);
+    const p = S.players[c.active];
+    const answers = {};
+    $('answer-form').querySelectorAll('input').forEach(i => { answers[i.dataset.k] = i.value; i.disabled = true; });
+    $('stop-btn').disabled = true;
+    c.raw[p.id] = answers;
+    c.timeMs[p.id] = Math.round(elapsed);
+    if (reason === 'self') { c.stops.push(p.id); if (!c.stopBy) c.stopBy = p.id; }
+
+    const sign = reason === 'time' ? 'Vrijeme!' : 'STOP!';
+    if (S.mode === 'bot') {
+      const bot = S.players[1];
+      const until = reason === 'bot' ? c.bot.finishMs : elapsed;
+      const botAnswers = {};
+      c.bot.schedule.forEach(x => { if (x.atMs <= until) botAnswers[x.cat] = c.bot.answers[x.cat]; });
+      c.raw[bot.id] = botAnswers;
+      c.timeMs[bot.id] = Math.round(Math.min(until, c.bot.finishMs));
+      if (reason === 'bot') { c.stops.push(bot.id); c.stopBy = bot.id; }
+      const text = reason === 'bot' ? 'Računalo je popunilo sva polja. Olovke dolje!'
+        : reason === 'self' ? 'Olovke dolje!' : 'Vrijeme je isteklo.';
+      return flash(sign, text, openReview);
+    }
+    if (c.turn === 0) {
+      c.firstStopMs = reason === 'self' ? elapsed : null;
+      c.turn = 1;
+      return flash(sign, reason === 'self' ? 'Olovke dolje! Predaj uređaj.' : 'Vrijeme je isteklo. Predaj uređaj.', openHandoff);
+    }
+    flash(sign, reason === 'self' ? 'Olovke dolje!' : 'Vrijeme je isteklo.', openReview);
+  }
+
+  function flash(sign, text, next) {
+    const o = $('overlay'), oct = o.querySelector('.octa');
+    oct.textContent = sign;
+    oct.style.fontSize = sign.length > 5 ? '30px' : '';
+    $('overlay-text').textContent = text;
+    o.hidden = false;
+    setTimeout(() => { o.hidden = true; next(); }, reduceMotion ? 900 : 1500);
+  }
+
+  // ---------- Usporedba odgovora ----------
+  const STATUS = { valid: 'u rječniku', empty: 'prazno', invalid: 'nevažeće', 'wrong-letter': 'krivo slovo' };
+  const JUDGE = { ai: 'AI sudac', racunalo: 'sudac računalo', protivnik: 'protivnik' };
+
+  function openReview() {
+    const g = S.game, c = g.cur, rec = g.record;
+    if (!c.cells) {
+      c.cells = {};
+      for (const p of S.players) {
+        c.cells[p.id] = {};
+        for (const k of rec.categories) {
+          const cell = P.checkAnswer((c.raw[p.id] || {})[k], k, c.letter, index);
+          // Protiv računala nema glasanja: odlučuje sudac (AI ako je dostupan, inače pravilo).
+          if (cell.status === 'unknown' && S.mode === 'bot') { cell.verdict = B.judge(cell.text); cell.judge = 'racunalo'; }
+          c.cells[p.id][k] = cell;
+        }
+      }
+    }
+    const stopper = S.players.find(p => p.id === c.stopBy);
+    $('review-round').textContent = `Runda ${g.idx + 1} od ${rec.roundCount} · slovo ${c.letter}`;
+    $('review-title').textContent = 'Usporedba odgovora';
+    $('review-stop').textContent = stopper
+      ? `STOP: ${stopper.name}, nakon ${Math.round(c.timeMs[stopper.id] / 1000)} s.`
+      : 'Nitko nije viknuo STOP – isteklo je vrijeme.';
+    $('review-next').textContent = g.idx + 1 >= rec.roundCount ? 'Završi igru' : 'Sljedeća runda';
+    $('ai-msg').textContent = '';
+    renderReview();
+    show('s-review');
+  }
+
+  function renderReview(focus) {
+    const g = S.game, c = g.cur, rec = g.record;
+    const ids = S.players.map(p => p.id);
+    c.totals = P.scoreRound(c.cells, ids, rec.categories);
+    let pending = 0, askable = 0;
+
+    $('review-list').innerHTML = rec.categories.map(k => `<div class="rv"><h3>${esc(CAT[k].label)}</h3>${S.players.map((p, pi) => {
+      const cell = c.cells[p.id][k];
+      const opp = S.players[1 - pi];
+      let tag, bad = false, extra = '';
+      if (cell.status === 'unknown') {
+        if (cell.judge !== 'ai') askable++;
+        if (!cell.verdict) {
+          pending++;
+          tag = `nije u rječniku · odlučuje: ${opp.name}`;
+        } else {
+          tag = `${cell.verdict === 'accepted' ? 'prihvaćeno' : 'odbijeno'} · ${JUDGE[cell.judge] || ''}`;
+          bad = cell.verdict === 'rejected';
+        }
+        if (cell.hint) extra += `<span class="rv-tag">U rječniku je pod: ${esc(CAT[cell.hint].label)}</span>`;
+        if (cell.reason) extra += `<span class="rv-tag">AI: ${esc(cell.reason)}</span>`;
+        if (S.mode === 'local') {
+          extra += `<span class="vote" data-p="${esc(p.id)}" data-k="${k}">` +
+            `<button type="button" data-v="accepted" aria-pressed="${cell.verdict === 'accepted'}">Prihvati</button>` +
+            `<button type="button" data-v="rejected" aria-pressed="${cell.verdict === 'rejected'}">Odbij</button></span>`;
+        }
+      } else {
+        tag = STATUS[cell.status];
+        bad = cell.status === 'invalid' || cell.status === 'wrong-letter';
+        if (cell.status === 'valid' && cell.canonical && cell.canonical !== cell.text) tag += `: ${cell.canonical}`;
+      }
+      const pts = cell.points || 0;
+      return `<div class="rv-row"><span class="rv-who">${esc(p.name)}</span><span class="pts p${pts}" aria-label="${pts} bodova">${pts}</span>` +
+        `<span class="rv-ans${cell.text ? '' : ' none'}">${esc(cell.text || '—')}</span>` +
+        `<span class="rv-tag${bad ? ' bad' : ''}">${esc(tag)}</span>${extra}</div>`;
+    }).join('')}</div>`).join('');
+
+    $('review-total').innerHTML = S.players.map(p =>
+      `<div><span class="rv-who">${esc(p.name)}</span><br><b>+${c.totals[p.id]}</b> ` +
+      `<span class="muted">ukupno ${rec.totals[p.id] + c.totals[p.id]}</span></div>`).join('');
+    $('review-pending').textContent = pending
+      ? `Još ${pending} ${plural(pending, 'sporna riječ čeka', 'sporne riječi čekaju', 'spornih riječi čeka')} odluku protivnika.`
+      : '';
+    $('review-next').disabled = pending > 0;
+    $('review-ai').hidden = !(S.ai && askable > 0);
+
+    if (focus) {
+      const sel = `.vote[data-p="${CSS.escape(focus.p)}"][data-k="${focus.k}"] button[data-v="${focus.v}"]`;
+      const b = document.querySelector(sel);
+      if (b) b.focus();
+    }
+  }
+
+  $('review-list').addEventListener('click', e => {
+    const b = e.target.closest('.vote button');
+    if (!b) return;
+    const v = b.parentElement;
+    const cell = S.game.cur.cells[v.dataset.p][v.dataset.k];
+    cell.verdict = b.dataset.v;
+    cell.judge = 'protivnik';
+    renderReview({ p: v.dataset.p, k: v.dataset.k, v: b.dataset.v });
+  });
+
+  $('review-next').addEventListener('click', () => {
+    const g = S.game, c = g.cur, rec = g.record;
+    const cells = {};
+    for (const id of Object.keys(c.cells)) {
+      cells[id] = {};
+      for (const k of rec.categories) {
+        const x = c.cells[id][k];
+        const out = { text: x.text, status: x.status, points: x.points || 0, group: x.group };
+        if (x.canonical) out.canonical = x.canonical;
+        if (x.verdict) { out.verdict = x.verdict; out.judge = x.judge; }
+        cells[id][k] = out;
+      }
+    }
+    rec.rounds.push({ letter: c.letter, stopBy: c.stopBy, stops: c.stops, timeMs: c.timeMs, cells, totals: c.totals });
+    for (const id of Object.keys(c.totals)) rec.totals[id] += c.totals[id];
+    g.idx++;
+    nextRound();
+  });
+
+  // ---------- AI sudac (samo kad stranica radi unutar Claudea) ----------
+  if (window.claude && typeof window.claude.use === 'function') {
+    window.claude.use('sample').then(s => {
+      S.ai = s || null;
+      if (S.ai && !$('s-review').hidden) renderReview();
+    }).catch(() => {});
+  }
+
+  $('ai-btn').addEventListener('click', async () => {
+    const c = S.game && S.game.cur, rec = S.game && S.game.record;
+    if (!c || !S.ai) return;
+    const items = [];
+    for (const p of S.players) {
+      for (const k of rec.categories) {
+        const cell = c.cells[p.id][k];
+        if (cell.status === 'unknown' && cell.judge !== 'ai') {
+          items.push({ id: items.length + 1, p: p.id, k, kategorija: CAT[k].label, odgovor: cell.text });
+        }
+      }
+    }
+    if (!items.length) return;
+    $('ai-btn').disabled = true;
+    $('ai-msg').textContent = 'AI sudac razmišlja…';
+    const prompt = [
+      'Ti si sudac u društvenoj igri "Grad, Država, Selo" na hrvatskom jeziku.',
+      `Slovo ove runde je "${c.letter}". U hrvatskoj abecedi Dž, Lj i Nj su zasebna slova, kao i Č, Ć, Đ, Š i Ž.`,
+      'Ako je riječ ispravna, a igrač nije upisao kvačice ili ima sitnu tipfelersku grešku, prihvati je.',
+      'Za svaki odgovor odluči je li stvaran primjer zadane kategorije i počinje li slovom runde.',
+      '- Grad, Država, Selo, Rijeka, Planina: stvarni zemljopisni nazivi s bilo kojeg kraja svijeta; za Selo prihvati svako stvarno manje naselje.',
+      '- Stvar: opipljiv predmet. Imena i prezimena: stvarna osobna imena i prezimena.',
+      '- Odbij izmišljene riječi, pogrešnu kategoriju i krivo slovo.',
+      'Odgovori igrača (JSON): ' + JSON.stringify(items.map(({ id, kategorija, odgovor }) => ({ id, kategorija, odgovor }))),
+      'Vrati samo JSON: {"odluke":[{"id":1,"prihvaceno":true,"razlog":"najviše 8 riječi, na hrvatskom"}]}'
+    ].join('\n');
+    try {
+      const out = await S.ai.json(prompt, { modelTier: 'default' });
+      const list = out && Array.isArray(out.odluke) ? out.odluke : [];
+      let n = 0;
+      for (const d of list) {
+        const it = items.find(x => x.id === Number(d.id));
+        if (!it) continue;
+        const cell = c.cells[it.p][it.k];
+        cell.verdict = d.prihvaceno === true ? 'accepted' : 'rejected';
+        cell.judge = 'ai';
+        cell.reason = String(d.razlog || '').slice(0, 80);
+        n++;
+      }
+      $('ai-msg').textContent = !n ? 'AI sudac nije vratio odluke – odlučite sami.'
+        : S.mode === 'local' ? 'Gotovo. Protivnik i dalje može promijeniti odluku.' : 'Gotovo.';
+    } catch (err) {
+      if (err && err.code === 'not_granted') S.ai = null;
+      $('ai-msg').textContent = err && err.code === 'rate_limited'
+        ? 'AI sudac je trenutno zauzet – odlučite sami.'
+        : 'AI sudac nije dostupan – odlučite glasanjem.';
+    }
+    $('ai-btn').disabled = false;
+    if (S.game && S.game.cur === c) renderReview();
+  });
+
+  // ---------- Kraj igre ----------
+  function finishGame() {
+    const rec = S.game.record;
+    const [a, b] = rec.players;
+    rec.playedAt = new Date().toISOString();
+    const ta = rec.totals[a.id], tb = rec.totals[b.id];
+    rec.winner = ta === tb ? null : (ta > tb ? a.id : b.id);
+    store.addGame(rec);
+
+    const w = rec.players.find(p => p.id === rec.winner);
+    $('final-title').textContent = !w ? 'Neriješeno!' : w.bot ? 'Računalo je pobijedilo' : `Pobjeda: ${w.name}!`;
+    $('final-score').innerHTML = rec.players.map(p =>
+      `<div class="${p.id === rec.winner ? 'win' : ''}"><b>${rec.totals[p.id]}</b><span>${esc(p.name)}</span></div>`).join('');
+    $('final-rounds').innerHTML = rec.rounds.map(r =>
+      `<div><b>${esc(r.letter)}</b>${rec.players.map(p => r.totals[p.id]).join(' : ')}</div>`).join('');
+    $('final-saved').textContent = store.isPersistent()
+      ? 'Igra je spremljena; statistika je ažurirana.'
+      : 'Statistika vrijedi dok je stranica otvorena (pohrana preglednika nije dostupna).';
+    S.game = null;
+    show('s-final');
+  }
+
+  $('rematch').addEventListener('click', () => startGame());
+  $('final-menu').addEventListener('click', () => openMenu());
+  $('final-stats').addEventListener('click', () => openStats('final'));
+
+  // ---------- Statistika ----------
+  function openStats(back) {
+    S.statsBack = back;
+    const humans = S.players.filter(p => p && !p.bot);
+    if (!humans.length) return openLogin(0);
+    if (!humans.some(h => h.id === S.statsFor)) S.statsFor = humans[0].id;
+    $('stats-who').hidden = humans.length < 2;
+    seg('stats-who', humans.map(h => [h.id, h.name]), S.statsFor, v => { S.statsFor = v; renderStats(); });
+    renderStats();
+    show('s-stats');
+  }
+
+  function sec(title, sub, body) {
+    return `<section class="stat-sec"><h2>${esc(title)}</h2>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}${body}</section>`;
+  }
+
+  function renderStats() {
+    const p = S.players.find(x => x && x.id === S.statsFor);
+    const st = ST.computeStats(p.id, store.gamesFor(p.id));
+    $('stats-title').textContent = `Statistika: ${p.name}`;
+    if (!st.games) {
+      $('stats-body').innerHTML = '<p class="lead muted">Još nema odigranih igara. Sve se bilježi samo od sebe: svako slovo, svaka riječ, svaki STOP.</p>';
+      return;
+    }
+    const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '–');
+    const cats = Object.values(st.categories).sort((x, y) => y.avg - x.avg);
+    const letters = Object.values(st.letters).sort((x, y) => ALPHABET.indexOf(x.letter) - ALPHABET.indexOf(y.letter));
+    const RES = { win: 'pobjeda', draw: 'neriješeno', loss: 'poraz' };
+
+    $('stats-body').innerHTML =
+      figures([
+        [st.games, plural(st.games, 'igra', 'igre', 'igara')],
+        [`${st.wins} · ${st.draws} · ${st.losses}`, 'pobjede · neriješeno · porazi'],
+        [st.winRate + '%', 'postotak pobjeda'],
+        [st.avgRound, 'prosjek bodova po rundi'],
+        [st.bestGame.points, 'najbolja igra'],
+        [`${st.bestRound.points} (${st.bestRound.letter})`, 'najbolja runda (slovo)'],
+        [st.streak, `pobjeda zaredom · rekord ${st.bestStreak}`],
+        [st.stops, 'puta viknut STOP'],
+        [st.avgTimeSec != null ? num(st.avgTimeSec) + ' s' : '–', 'prosječno vrijeme pisanja'],
+        [st.fillRate + '%', 'popunjenih polja'],
+        [st.validRate + '%', 'točnih odgovora'],
+        [st.distinctWords, 'različitih riječi']
+      ]) +
+      sec('Kategorije', 'Prosjek bodova po kategoriji (najviše 15).',
+        `<div class="bars">${cats.map((c, i) =>
+          `<div class="bar-row${i === 0 ? ' best' : ''}"><span>${esc(CAT[c.key] ? CAT[c.key].label : c.key)}</span>` +
+          `<div class="meter"><i style="width:${Math.round((c.avg / 15) * 100)}%"></i></div><b>${num(c.avg)}</b>` +
+          `<small>popunjeno ${pct(c.filled, c.played)} · jedinstveno ${pct(c.unique + c.only, c.played)} · jedini odgovor ${c.only}×</small></div>`).join('')}</div>`) +
+      sec('Slova', `Najbolje slovo: ${st.bestLetter}, najteže: ${st.worstLetter}. Broj ispod slova je prosjek bodova po rundi.`,
+        `<div class="letters">${letters.map(l => `<span><b>${esc(l.letter)}</b>${num(l.avg)}</span>`).join('')}</div>`) +
+      sec('Najčešće riječi', `Najduža točna riječ: ${st.longestWord || '–'}.`,
+        `<ul class="list">${st.topWords.map(w =>
+          `<li><span><span class="hand" style="font-size:24px">${esc(w.word)}</span> <span class="muted">${esc(CAT[w.category] ? CAT[w.category].label : '')}</span></span><b>${w.count}×</b></li>`).join('')}</ul>`) +
+      sec('Sporne riječi', 'Riječi koje nisu bile u rječniku pa su o njima odlučivali sudac ili protivnik.',
+        `<p>Prihvaćeno: <b>${st.disputesAccepted}</b> · odbijeno: <b>${st.disputesRejected}</b></p>`) +
+      sec('Protivnici', 'Pobjede – neriješeno – porazi.',
+        `<ul class="list">${st.opponents.map(o => `<li><span>${esc(o.name)}</span><b>${o.wins}–${o.draws}–${o.losses}</b></li>`).join('')}</ul>`) +
+      sec('Zadnje igre', '',
+        `<ul class="list">${st.recent.map(r =>
+          `<li><span>${esc(fmtDate(r.playedAt))} · ${esc(r.opponent)}</span><span><b>${r.my}:${r.theirs}</b> <span class="res ${r.result}">${RES[r.result]}</span></span></li>`).join('')}</ul>`);
+  }
+
+  $('stats-back').addEventListener('click', () => {
+    if (S.statsBack === 'final') show('s-final'); else openMenu();
+  });
+
+  // ---------- Prekid igre ----------
+  function armQuit(btn) {
+    const label = btn.textContent;
+    let armed = null;
+    btn.addEventListener('click', () => {
+      if (armed) {
+        clearTimeout(armed);
+        armed = null;
+        btn.textContent = label;
+        stopTimer();
+        openMenu();
+        return;
+      }
+      btn.textContent = 'Sigurno? Dodirni ponovno – igra se neće spremiti';
+      armed = setTimeout(() => { armed = null; btn.textContent = label; }, 3500);
+    });
+  }
+  armQuit($('quit-round'));
+  armQuit($('quit-review'));
+
+  openLogin(0);
+}
