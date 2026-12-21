@@ -658,3 +658,13 @@ legend { font: 800 18px var(--display); padding: 0; margin-bottom: 6px; }
 .atlas-conts .meter { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; }
 .atlas-conts .meter i { display: block; height: 100%; background: var(--found); }
 #atlas-todo .wchip { cursor: pointer; font: inherit; }
+
+/* Reakcije u online sobi */
+.react-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; }
+.react-bar button { font-size: 24px; line-height: 1; width: 46px; height: 46px; border-radius: 50%; border: 2.5px solid var(--line); background: var(--card); cursor: pointer; }
+.react-bar button:active { transform: scale(.9); }
+.reacts { position: fixed; top: 70px; right: 10px; z-index: 60; display: grid; gap: 6px; justify-items: end; pointer-events: none; }
+.react { display: flex; align-items: center; gap: 6px; background: var(--card); border: 2.5px solid var(--pc); border-radius: 99px; padding: 4px 12px 4px 6px; box-shadow: 0 4px 0 var(--pc); animation: reactIn 2.6s ease-out forwards; font-weight: 800; }
+.react b { font-size: 28px; line-height: 1; }
+@keyframes reactIn { 0% { opacity: 0; transform: translateY(16px) scale(.6); } 12% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-24px); } }
+@media (prefers-reduced-motion: reduce) { .react { animation: none; } }

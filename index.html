@@ -15,6 +15,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 </head>
 <body>
+<div id="reacts" class="reacts" aria-live="polite"></div>
 <header class="bar">
   <div class="brand"><span class="octa">STOP!</span><span class="brand-t"><b>STOP!</b><small>Grad · Država · Selo</small></span></div>
   <div id="who" class="who"></div>
@@ -341,6 +342,7 @@
         </div>
       </div>
     </div>
+    <div id="react-bar" class="react-bar" role="group" aria-label="Reakcija za ostale igrače" hidden></div>
     <div id="review-list" class="review"></div>
     <p id="review-pending" class="msg"></p>
     <section id="learn" class="learn" aria-labelledby="learn-title">
@@ -686,6 +688,7 @@
 <script src="js/postignuca.js"></script>
 <script src="js/izazov.js"></script>
 <script src="js/atlas.js"></script>
+<script src="js/realtime.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

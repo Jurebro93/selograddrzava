@@ -35,6 +35,7 @@
   const COLLECT_MS = 4000;     // koliko domaćin čeka odgovore nakon STOP-a
   const GRACE_MS = 1500;       // zadrška zbog kašnjenja mreže
   const HOST_GONE_MS = 8000;
+  const REACTIONS = ['👏', '😂', '😮', '🔥', '🤔', '👍'];
   const PHASES = ['lobby', 'play', 'stop', 'review', 'score', 'end'];
 
   // Kontrolni i nevidljivi znakovi ne smiju u prisutnost.
@@ -166,6 +167,7 @@
    *   judge     sudac računalo: text => 'accepted' | 'rejected'
    *   cats      dopušteni ključevi kategorija
    *   letters   sva dopuštena slova; pool(hard) → slova za izvlačenje
+   *   collectMs koliko domaćin najdulje čeka odgovore nakon STOP-a (sporija mreža → dulje)
    *   now, setTimeout, clearTimeout, rnd  (zamjenjivo u testovima)
    */
   function createSession(o) {
@@ -173,6 +175,7 @@
     const setT = o.setTimeout || setTimeout;
     const clearT = o.clearTimeout || clearTimeout;
     const rnd = o.rnd || Math.random;
+    const collectMs = o.collectMs || COLLECT_MS;
     const ctx = { cats: o.cats, letters: o.letters };
     const mine = { v: 1, n: cleanName(o.name), t: now() };
     if (o.isHost) mine.h = 1;
@@ -257,7 +260,9 @@
           ? [...new Set(pres.f[1].map(x => clampInt(x, 0, 30, -1)).filter(x => x >= 0 && x < g.cats.length))] : [];
         const ans = answerOf(pres, g.r, g.cats.length);
         if (ans) st.submitted++;
-        return { i, peer, name, online: !!p, me: peer === selfPeer, found: f, stop: pres.s === g.r, submitted: !!ans, answer: ans, presence: pres };
+        // Reakcija (emoji) vrijedi samo u ovoj rundi: [runda, broj emojija, redni broj].
+        const re = Array.isArray(pres.re) && pres.re[0] === g.r && REACTIONS[pres.re[1]] ? { e: REACTIONS[pres.re[1]], k: clampInt(pres.re[2], 0, 1e6, 0) } : null;
+        return { i, peer, name, online: !!p, me: peer === selfPeer, found: f, stop: pres.s === g.r, submitted: !!ans, answer: ans, react: re, presence: pres };
       });
       st.myIdx = st.roster.findIndex(r => r.me);
 
@@ -314,7 +319,7 @@
       hostG = Object.assign({}, hostG, { ph: 'stop', st });
       publish();
       clearTimer('collect');
-      timers.collect = setT(() => { timers.collect = null; if (hostG && hostG.ph === 'stop') { collect(); update(); } }, COLLECT_MS);
+      timers.collect = setT(() => { timers.collect = null; if (hostG && hostG.ph === 'stop') { collect(); update(); } }, collectMs);
     }
 
     /** @param {object} [fresh] stanje upravo izračunato iz sobe (inače se računa sada, nikad iz starog). */
@@ -377,7 +382,7 @@
       const gid = s.g && s.g.id ? s.g.id : '';
       if (gid && gid !== lastGame) {
         lastGame = gid;
-        if (mine.f || mine.s != null || mine.a || mine.vt) send({ f: null, s: null, a: null, vt: null });
+        if (mine.f || mine.s != null || mine.a || mine.vt || mine.re) send({ f: null, s: null, a: null, vt: null, re: null });
       }
       state = s;
       listeners.slice().forEach(fn => fn(s, null));
@@ -459,6 +464,13 @@
       // Igrač
       found(r, list) { send({ f: [r, list.slice(0, 30)] }); update(); },
       stop(r) { send({ s: r }); update(); },
+      react(r, emoji) {
+        const i = REACTIONS.indexOf(emoji);
+        if (i < 0) return;
+        const k = (Array.isArray(mine.re) ? clampInt(mine.re[2], 0, 1e6, 0) : 0) + 1;
+        send({ re: [r, i, k] });
+        update();
+      },
       submit(r, words, ms) { send({ a: [r, words.map(cleanWord), clampInt(ms, 0, 6e5, 0)] }); update(); },
       vote(r, pi, ci, v) {
         const list = votesOf(mine, r).filter(x => !(x[0] === pi && x[1] === ci));
@@ -481,6 +493,6 @@
 
   return {
     CODE_CHARS, CODE_LEN, MAX_PLAYERS, NAME_MAX, WORD_MAX, COLLECT_MS, GRACE_MS,
-    makeCode, normCode, roomName, cleanName, cleanWord, readGame, score, decide, hostOf, createSession, bytes
+    REACTIONS, makeCode, normCode, roomName, cleanName, cleanWord, readGame, score, decide, hostOf, createSession, bytes
   };
 });

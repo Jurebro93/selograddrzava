@@ -1049,6 +1049,7 @@
     $('review-next').textContent = g.idx + 1 >= rec.roundCount ? 'Završi igru' : 'Sljedeća runda';
     $('ai-msg').textContent = '';
     $('quit-review').textContent = 'Prekini igru';
+    $('react-bar').hidden = true;
     show('s-review');
     S.reviewMap = M.create($('review-map'), { categories: rec.categories, labels: LABELS, players: mapPlayers(), pawns: false });
     renderReview();
@@ -1697,9 +1698,11 @@
   });
 
   // ---------- Online soba: svatko na svom mobitelu ----------
+  // Unutar Claudea soba ide preko Claudea; na javnoj stranici preko Supabase Realtime.
+  S.roomKind = window.claude ? 'claude' : 'web';
   S.roomP = window.claude && typeof window.claude.use === 'function'
     ? Promise.resolve().then(() => window.claude.use('room')).then(ns => ns || null, () => null)
-    : Promise.resolve(null);
+    : Promise.resolve(!window.claude && window.Realtime ? window.Realtime.create(window.GDS_CONFIG) : null);
   S.roomP.then(ns => {
     S.roomNs = ns;
     if (!$('s-online').hidden && !S.net) renderOnlineStart();
@@ -1726,10 +1729,14 @@
     $('on-create').disabled = off;
     $('on-join').disabled = off;
     $('on-code').disabled = off;
+    const web = S.roomKind === 'web';
     $('on-note').textContent = S.roomNs === undefined
       ? 'Provjeravam može li se s ovog uređaja igrati online…'
-      : off ? 'Online soba radi kad je igra otvorena unutar Claudea: svi igrači moraju biti prijavljeni u Claude i otvoriti isti link igre. Ovdje možeš igrati protiv računala ili u društvu na jednom uređaju.'
-        : 'Svi igrači trebaju biti prijavljeni u Claude i otvoriti isti link igre.';
+      : off ? (web
+        ? 'Online soba ovdje nije dostupna. Možeš igrati protiv računala ili u društvu na jednom uređaju.'
+        : 'Online soba radi kad je igra otvorena unutar Claudea: svi igrači moraju biti prijavljeni u Claude i otvoriti isti link igre. Ovdje možeš igrati protiv računala ili u društvu na jednom uređaju.')
+        : web ? `Svi igrači otvore ${location.host || 'ovu stranicu'} na svom mobitelu, prijave se i upišu isti kod sobe.`
+          : 'Svi igrači trebaju biti prijavljeni u Claude i otvoriti isti link igre.';
   }
 
   async function enterRoom(code, isHost) {
@@ -1746,9 +1753,11 @@
         room, name: S.me.name, isHost, code, P, index, judge: B.judge,
         cats: R.CATEGORIES.map(c => c.key), letters: ALL_LETTERS,
         pool: hard => P.STANDARD_LETTERS.concat(hard ? P.HARD_LETTERS : []),
-        settings: { cats: st.categories, nr: st.rounds, sec: st.roundTime, hard: st.hard }
+        settings: { cats: st.categories, nr: st.rounds, sec: st.roundTime, hard: st.hard },
+        // Javni poslužitelj ponekad kasni par sekundi: domaćin dulje čeka odgovore (završi čim svi predaju).
+        collectMs: S.roomKind === 'web' ? 9000 : undefined
       });
-      const net = { session, room, code, isHost, st: null, atFinal: false, gid: null, doneId: null, flashing: false, keys: {}, voteFocus: null };
+      const net = { session, room, code, isHost, st: null, atFinal: false, gid: null, doneId: null, flashing: false, keys: {}, voteFocus: null, reacts: {} };
       S.net = net;
       if (!isHost) store.setPref('lastRoom', code);
       session.onChange((state, info) => { if (S.net === net) onNet(state, info); });
@@ -1799,6 +1808,7 @@
     if (!net) return;
     net.st = st;
     if (info && info.error) toast('Veza sa sobom zapinje – pokušavam ponovno…');
+    showReactions(st);
     if (net.flashing) return;
     const g = st.g;
 
@@ -1837,6 +1847,49 @@
     if (!c || c.r !== g.r) c = newOnlineCur(st);
     if (!c.submitted) { stopTimer(); c.submitted = true; }
     showOnlineReview(st);
+    renderReactBar(st);
+  }
+
+  // ---------- Reakcije u online sobi ----------
+  function renderReactBar(st) {
+    const bar = $('react-bar');
+    const r = st.g ? st.g.r : null;
+    if (bar.dataset.r === String(r)) { bar.hidden = false; return; }
+    bar.dataset.r = String(r);
+    bar.innerHTML = '<span class="muted">Reakcija:</span>' + SB.REACTIONS.map(e => `<button type="button" data-e="${e}" aria-label="Pošalji ${e}">${e}</button>`).join('');
+    bar.hidden = false;
+  }
+  $('react-bar').addEventListener('click', e => {
+    const b = e.target.closest('[data-e]');
+    const net = S.net;
+    if (!b || !net || !net.st || !net.st.g) return;
+    if (net.reactAt && Date.now() - net.reactAt < 1200) return;   // ne više od jedne reakcije u sekundi
+    net.reactAt = Date.now();
+    net.session.react(net.st.g.r, b.dataset.e);
+    floatReaction(S.me.name, b.dataset.e, colorOf(S.me.id));
+  });
+  /** Nova reakcija nekog drugog igrača: emoji isplovi na vrh zaslona. */
+  function showReactions(st) {
+    const net = S.net;
+    if (!st.roster) return;
+    for (const r of st.roster) {
+      if (!r.react || r.me) continue;
+      const key = r.peer + ':' + (st.g ? st.g.r : '');
+      const prev = net.reacts[key];
+      net.reacts[key] = r.react.k;
+      if (prev !== undefined && prev !== r.react.k || prev === undefined && net.reactsReady) floatReaction(r.name, r.react.e, COLORS[r.i]);
+    }
+    net.reactsReady = true;
+  }
+  function floatReaction(name, emoji, color) {
+    const box = $('reacts');
+    const el = document.createElement('div');
+    el.className = 'react';
+    el.style.setProperty('--pc', color || COLORS[0]);
+    el.innerHTML = `<b>${esc(emoji)}</b><span>${esc(name)}</span>`;
+    box.appendChild(el);
+    while (box.children.length > 4) box.firstChild.remove();
+    setTimeout(() => el.remove(), reduceMotion ? 2200 : 2600);
   }
 
   function renderLobby(st) {
