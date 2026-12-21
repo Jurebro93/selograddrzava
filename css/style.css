@@ -668,3 +668,10 @@ legend { font: 800 18px var(--display); padding: 0; margin-bottom: 6px; }
 .react b { font-size: 28px; line-height: 1; }
 @keyframes reactIn { 0% { opacity: 0; transform: translateY(16px) scale(.6); } 12% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-24px); } }
 @media (prefers-reduced-motion: reduce) { .react { animation: none; } }
+
+/* Vođena prva igra */
+.coach { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(560px, calc(100% - 20px)); z-index: 70; background: var(--yellow); color: #1b2140; border: 3px solid var(--edge); border-radius: 18px; padding: 10px 14px; box-shadow: 0 6px 0 var(--edge); animation: pop2b .25s ease-out; }
+.coach .kicker { color: #1b2140; opacity: .75; margin: 0; }
+.coach p { margin: 4px 0 8px; font-weight: 800; font-size: 17px; line-height: 1.35; }
+.coach .btn { min-height: 44px; }
+.coach-hl { position: relative; z-index: 5; box-shadow: 0 0 0 4px var(--yellow), 0 0 0 7px var(--edge) !important; border-radius: 14px; }

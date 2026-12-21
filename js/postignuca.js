@@ -84,7 +84,7 @@
     { id: 'igara50', icon: '📚', title: 'Veteran', desc: 'Odigraj 50 igara.', need: 50, have: (t) => t.games },
     { id: 'munja', icon: '⚡', title: 'Munja', desc: 'Sva polja točno za najviše 30 sekundi.', need: 1, have: (t) => t.fastFull },
     { id: 'savrseno', icon: '💎', title: 'Savršena runda', desc: 'Runda s barem 5 kategorija u kojoj svako polje donosi 10 ili 15 bodova.', need: 1, have: (t) => t.perfect },
-    { id: 'jedini', icon: '🐺', title: 'Usamljeni vuk', desc: '25 puta budi jedini s točnom riječi u kategoriji (15 bodova).', need: 25, have: (t) => t.only },
+    { id: 'jedini', icon: '🐺', title: 'Usamljeni vuk', desc: 'Skupi 25 puta po 15 bodova: točna riječ u kategoriji u kojoj nitko drugi nema točnu riječ.', need: 25, have: (t) => t.only },
     { id: 'stop', icon: '🛑', title: 'Glasni STOP', desc: 'Prvi vikni STOP u 20 rundi.', need: 20, have: (t) => t.stops },
     { id: 'abeceda', icon: '🔤', title: 'Abeceda', desc: 'Igraj runde s 20 različitih slova.', need: 20, have: (t) => t.letters.size },
     { id: 'drustvo', icon: '🎉', title: 'Društvo za stolom', desc: 'Odigraj igru s barem 4 igrača.', need: 1, have: (t) => t.bigGame },

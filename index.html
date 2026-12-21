@@ -16,6 +16,14 @@
 </head>
 <body>
 <div id="reacts" class="reacts" aria-live="polite"></div>
+<div id="coach" class="coach" role="dialog" aria-live="polite" aria-label="Kako se igra" hidden>
+  <p class="kicker" id="coach-step"></p>
+  <p id="coach-text"></p>
+  <div class="row tight">
+    <button type="button" class="btn primary" id="coach-next">Dalje</button>
+    <button type="button" class="btn" id="coach-skip">Preskoči</button>
+  </div>
+</div>
 <header class="bar">
   <div class="brand"><span class="octa">STOP!</span><span class="brand-t"><b>STOP!</b><small>Grad · Država · Selo</small></span></div>
   <div id="who" class="who"></div>
@@ -523,7 +531,7 @@
       <a href="#pr-cilj">Cilj</a><a href="#pr-priprema">Priprema</a><a href="#pr-runda">Runda</a><a href="#pr-bodovi">Bodovanje</a>
       <a href="#pr-vrijedi">Što vrijedi</a><a href="#pr-sporne">Sporne riječi</a><a href="#pr-drustvo">Igra u društvu</a>
       <a href="#pr-online">Online soba</a><a href="#pr-karta">Karta</a><a href="#pr-racunalo">Računalo</a><a href="#pr-kraj">Kraj igre</a>
-      <a href="#pr-uci">Učenje</a>
+      <a href="#pr-uci">Učenje</a><a href="#pr-dan">Slovo dana</a><a href="#pr-otok">Postignuća</a>
     </nav>
 
     <section class="rule" id="pr-cilj">
@@ -621,7 +629,8 @@
         <li>Tko ispadne iz sobe (npr. zaključa mobitel), može se vratiti s istim korisničkim imenom i nastaviti. Ako u trenutku STOP-a nije u sobi, polja tog igrača u toj rundi ostaju prazna.</li>
         <li>Domaćin drži igru: ako izađe iz sobe, igra se prekida.</li>
         <li>Igra se sprema u statistiku na mobitelu svakog igrača.</li>
-        <li>Online soba radi kad je igra otvorena unutar Claudea: svi igrači moraju biti prijavljeni u Claude i otvoriti isti link igre.</li>
+        <li>Na javnoj stranici igre soba radi preko poslužitelja igre: svi otvore istu stranicu i upišu isti kod. Unutar Claudea svi igrači moraju biti prijavljeni u Claude i otvoriti isti link igre.</li>
+        <li>U usporedbi odgovora možeš poslati <b>reakciju</b> (👏 😂 😮 🔥 🤔 👍) koju vide svi u sobi.</li>
       </ul>
     </section>
 
@@ -660,6 +669,29 @@
         <li>U izborniku je <b>Baza odgovora</b>: za svako slovo i kategoriju sve riječi koje igra prihvaća.</li>
         <li>Kad u kasnijoj igri točno napišeš riječ koja ti je prije bila prikazana nakon runde ili u bazi odgovora, igra je bilježi kao <b>naučenu</b>. Ne računa se riječ koja je već prije toga bila među tvojim odgovorima. Broj naučenih riječi vidi se u statistici.</li>
         <li>Kad igra radi unutar Claudea, za riječ bez zanimljivosti možeš pitati AI. Takva zanimljivost označena je jer AI može pogriješiti.</li>
+        <li><b>Šapni mi</b> (u igri na jednom uređaju): jednom po rundi dobiješ trag za jedno polje – početak riječi i zanimljivost bez same riječi. To polje tada vrijedi <b>najviše 5 bodova</b>. U online sobi šapta nema.</li>
+        <li><b>Kviz znanja</b>: riječi koje ti je igra pokazala vraćaju se kao pitanja s četiri ponuđena odgovora – prvi put nakon 12 sati, a svaki točan odgovor produljuje razmak (1, 3, 7, 16 i 35 dana). Pogrešan odgovor vraća pitanje za 10 minuta. Dok čekaš u online sobi, igra ti postavi jedno pitanje.</li>
+        <li><b>Vježba</b>: jedna kategorija, 8 slova, 20 sekundi za svako. Igra predlaže tvoju najslabiju kategoriju. Vježba se ne broji u statistiku igara.</li>
+        <li><b>Moj atlas</b>: svaka država koju točno napišeš u igri ili u slovu dana oboji se na karti svijeta. Dodirni bilo koju državu da pročitaš nešto o njoj.</li>
+      </ul>
+    </section>
+
+    <section class="rule" id="pr-dan">
+      <h2><span class="rn">13</span>Slovo dana</h2>
+      <ul>
+        <li>Svaki dan svi igraju <b>isto slovo i istih 6 kategorija</b> (Grad i Država su uvijek tu kad za to slovo ima riječi). Imaš 90 sekundi i <b>jedan pokušaj</b>; slovo se otkriva kad kreneš.</li>
+        <li>Točna riječ vrijedi <b>10 bodova</b>, riječ koje nema u rječniku, a sudac je prihvati, <b>5</b>. Kad su sva polja točna, svake 3 preostale sekunde donose još 1 bod.</li>
+        <li>Napušten pokušaj vrijedi 0 bodova. Na javnoj stranici rezultat ide na <b>ljestvicu dana</b>, gdje vidiš i najčešće odgovore ostalih.</li>
+        <li>Igraj svaki dan i skupljaj <b>niz dana zaredom</b>.</li>
+      </ul>
+    </section>
+
+    <section class="rule" id="pr-otok">
+      <h2><span class="rn">14</span>Postignuća i otok koji raste</h2>
+      <ul>
+        <li>Svako mjesto na tvom otoku raste kad u toj kategoriji skupiš <b>5, 15 i 40 različitih točnih riječi</b>: dobije zvjezdicu, zastavicu, a na kraju zlatni krug.</li>
+        <li>Postignuća (npr. Munja, Abeceda, Kartograf, Tjedan slova) otključavaju se sama dok igraš, vježbaš i rješavaš kviz.</li>
+        <li>Riječ koje nema u rječniku, a igrači su je prihvatili, šalje se kao <b>prijedlog za rječnik</b> (samo za profile spremljene na poslužitelju).</li>
       </ul>
     </section>
 

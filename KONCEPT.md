@@ -113,7 +113,11 @@ Runda traje 1 do 3 minute, a cijela igra 5 do 10 minuta.
 - U izborniku je **Baza odgovora**: za svako slovo i kategoriju sve riječi koje igra prihvaća; za jednu kategoriju zanimljivosti su odmah ispisane.
 - Igra pamti koje je riječi igraču pokazala. Kad igrač poslije točno napiše takvu riječ, a prije toga je nije imao među svojim odgovorima, riječ se bilježi kao **naučena**. Naučene riječi vide se na kraju igre, u usporedbi („naučeno kroz igru”) i u statistici.
 - Riječ bez zanimljivosti može se poslati AI-ju (kad igra radi unutar Claudea). Takva zanimljivost označena je kao AI-jeva i pamti se na uređaju.
-- Za kasnije: urednički provjerene zanimljivosti za cijeli rječnik, kviz „Pogodi grad po zanimljivosti” kao dnevni izazov i postignuća za naučene riječi.
+- **Kviz znanja s ponavljanjem s razmakom:** riječi koje je igra pokazala vraćaju se kao pitanje s četiri odgovora („Koja država? Glavni grad je ___ …”), prvi put nakon 12 sati, a svaki točan odgovor produljuje razmak (1, 3, 7, 16, 35 dana). Jedno pitanje dobiva se i dok se čeka u online sobi.
+- **Šapni mi:** jednom po rundi trag za jedno polje (početak riječi i zanimljivost bez same riječi); to polje vrijedi najviše 5 bodova, pa pomoć nije besplatna, ali zastoj postaje učenje.
+- **Vježba najslabije kategorije:** 8 slova po 20 sekundi u jednoj kategoriji, nakon svakog slova pokazuje što je još moglo proći.
+- **Moj atlas:** karta svijeta na kojoj se oboji svaka država koju je igrač točno napisao, s napretkom po kontinentima i zanimljivošću na dodir.
+- Za kasnije: urednički provjerene zanimljivosti za cijeli rječnik i slični atlasi za rijeke i planine Hrvatske.
 
 ---
 
@@ -185,6 +189,7 @@ Igrač ne mora ništa raditi. Svaka završena igra sprema se kao **zapis događa
 ### Napredovanje
 - **Iskustvo i razine s tematskim titulama:** Zaselak → Selo → Općina → Grad → Metropola → Država → Kontinent.
 - **Postignuća:** „Cijela abeceda” (pobjeda sa svakim slovom), „Samo ja” (pet puta po 15 bodova u jednoj igri), „Brzi prsti” (STOP prije 30 s), „Poznavatelj sela” (50 prihvaćenih sela).
+- **Otok koji raste:** svako mjesto na karti otoka raste s brojem različitih točnih riječi u toj kategoriji (5, 15, 40): zvjezdica, zastavica, zlatni krug.
 - Napredak se računa iz iste statistike, pa ne treba poseban sustav.
 
 ### Rang liste
@@ -193,7 +198,7 @@ Igrač ne mora ništa raditi. Svaka završena igra sprema se kao **zapis događa
 
 ### Dnevni izazov
 - Svaki dan svi igraju **isto slovo i iste kategorije**, s jednim pokušajem i istim vremenom.
-- Bodovanje je posebno: 10 bodova za riječ koju je napisalo manje od 5 % igrača, 5 bodova za češće riječi i 2 boda za najčešću riječ. Tako se nagrađuje originalnost na razini cijele zajednice.
+- Bodovanje je posebno: 10 bodova za riječ koju je napisalo manje od 5 % igrača, 5 bodova za češće riječi i 2 boda za najčešću riječ. Tako se nagrađuje originalnost na razini cijele zajednice. (Prototip zasad boduje jednostavnije: 10 za točnu riječ, 5 za riječ koju prihvati sudac i bonus za brzinu kad je sve točno, jer se rijetkost može pošteno računati tek kad igra dovoljno ljudi.)
 - Nakon izazova prikazuje se zanimljiva statistika: „Najčešći grad na B danas: Beograd (41 %). Bizovac je napisao samo jedan igrač – ti.”
 - Niz dana zaredom potiče povratak bez reklama i bez pritiska.
 
@@ -247,17 +252,21 @@ Prototip dokazuje osnovnu petlju, prijavu i statistiku. Otvara se u pregledniku 
 - Postolje i poredak na kraju igre, svijetla i tamna tema, prilagodba mobitelu i širokom zaslonu.
 - Sporne riječi: kad igra jedan čovjek, odlučuje sudac računalo, a kad igra više ljudi, odlučuju ostali igrači. Kad stranica radi unutar Claudea, dostupan je i gumb **„Pitaj AI suca”**.
 - **Statistika u pozadini** sa svim pokazateljima iz poglavlja 8 (uključujući brzinu po kategoriji i naučene riječi) i prikazom po igraču.
-- **Online soba za 2 do 6 igrača**, svatko na svom mobitelu: domaćin napravi sobu i dobije kod od 4 znaka, ostali ga upišu. Svi pišu istovremeno, kvačice ostalih stižu uživo (bez riječi), prvi STOP zaključava sve, a o spornim riječima glasaju ostali igrači (neriješeno odlučuje sudac računalo). Igrač koji ispadne vraća se s istim imenom. Radi kad je igra otvorena unutar Claudea, preko sobe uživo; stanje igre drži domaćinov uređaj, a svaki uređaj sam računa iste bodove.
+- **Online soba za 2 do 6 igrača**, svatko na svom mobitelu: domaćin napravi sobu i dobije kod od 4 znaka, ostali ga upišu. Svi pišu istovremeno, kvačice ostalih stižu uživo (bez riječi), prvi STOP zaključava sve, a o spornim riječima glasaju ostali igrači (neriješeno odlučuje sudac računalo). Igrač koji ispadne vraća se s istim imenom. U usporedbi se šalju emoji reakcije. Na javnoj stranici soba ide preko **Supabase Realtime** (prisutnost + brze poruke), a unutar Claudea preko Claudeove sobe uživo; stanje igre drži domaćinov uređaj, a svaki uređaj sam računa iste bodove.
 - **Baza odgovora i zanimljivosti** (oko 720 zanimljivosti, svaka država s glavnim gradom) nakon svake runde i u izborniku, s bilježenjem naučenih riječi.
+- **Kviz znanja** s ponavljanjem s razmakom, **Šapni mi**, **Vježba** najslabije kategorije i **Moj atlas** (karta svijeta s napisanim državama).
+- **Slovo dana** s nizom dana zaredom i ljestvicom na poslužitelju (s najčešćim odgovorima), **postignuća** (19) i **otok koji raste**.
+- Prihvaćene riječi kojih nema u rječniku šalju se na poslužitelj kao **prijedlozi za rječnik**.
+- Zvuk i vibracija, veća slova, **instalacija na početni zaslon** i igra bez mreže (service worker), traka s kvačicama na mobitelu, način **Munja** (30 s), otkrivanje bodova u usporedbi i **vođena prva igra**.
 
-**Što još nije u prototipu:** rang liste, dnevni izazov, oporavak profila, online soba izvan Claudea (treba vlastiti poslužitelj ili Supabase Realtime) i nastavak igre kad domaćin izađe.
+**Što još nije u prototipu:** rang liste prijatelja i sezone, oporavak profila, nastavak igre kad domaćin izađe, školski način i tematski paketi.
 
 **Sljedeći koraci:**
-1. Online soba izvan Claudea (Supabase Realtime ili vlastiti WebSocket poslužitelj), da radi i na javnoj stranici, uz mjerodavni sat poslužitelja i preuzimanje domaćina.
+1. Preuzimanje domaćina u online sobi i mjerodavni sat poslužitelja.
 2. Oporavak profila (kôd za oporavak) i ograničenje pokušaja po IP adresi.
-3. Dnevni izazov i rang lista prijatelja.
-4. AI sudac na poslužitelju s pamćenjem presuda i rastom rječnika.
-5. Napredovanje, postignuća i prvi tematski paket.
+3. Pregled prijedloga za rječnik (urednik prihvaća ili odbija) i rast rječnika.
+4. AI sudac na poslužitelju s pamćenjem presuda.
+5. Školski način (nastavnik slaže kategorije iz gradiva) i prvi tematski paket.
 
 ---
 
@@ -271,3 +280,5 @@ Prototip dokazuje osnovnu petlju, prijavu i statistiku. Otvara se u pregledniku 
 - Treba li postojati „skriveni” način bez kvačica uživo, za igrače koji žele igrati potpuno naslijepo kao na papiru?
 - Treba li u online sobi, kad domaćin izađe, igru preuzeti sljedeći igrač (sada se igra prekida)?
 - Treba li riječ prikazanu u bazi odgovora računati kao „naučenu” tek ako je igrač otvorio njezinu zanimljivost (strože), ili je dovoljno da ju je vidio (sadašnje pravilo)?
+- Treba li slovo dana bodovati rijetkost riječi (kao u poglavlju 8) kad bude dovoljno igrača?
+- Tko pregledava prijedloge za rječnik i kada prihvaćena riječ ulazi u rječnik za sve?

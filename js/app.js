@@ -120,6 +120,7 @@
 
   function show(id) {
     stopIdle();
+    if (id !== 's-round') { $('coach').hidden = true; document.querySelectorAll('.coach-hl').forEach(e => e.classList.remove('coach-hl')); }
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
     window.scrollTo(0, 0);
     renderWho();
@@ -755,7 +756,7 @@
       `Piše: ${me.name}` + (live && nb ? (nb === 1 ? '. Računalo piše istovremeno.' : '. Računala pišu istovremeno.') : ''),
       live ? (nb ? (nb === 1 ? 'Računalo traži riječi…' : 'Računala traže riječi…') : 'Ostali čekaju na red.')
         : `Snimka: ${joinNames(donePlayers(c).map(shortName))}`);
-    revealLetter(c.letter, beginClock);
+    revealLetter(c.letter, () => maybeCoach(me, c.letter, beginClock));
   }
 
   /** Ekran runde: zaglavlje, polja s kvačicama svih igrača, karta. */
@@ -871,6 +872,44 @@
       sfx('letter');
       done();
     }, 65);
+  }
+
+  // ---------- Vođena prva igra: kratki savjeti prije prve runde, sat kreće tek poslije ----------
+  function maybeCoach(p, letter, done) {
+    const g = S.game;
+    if (!p || p.bot || p.net || g.idx !== 0 || store.getPref('coach.' + p.id, false) || store.gamesFor(p.id).length) return done();
+    const steps = [
+      ['letter-card', `Ovo je slovo runde: ${letter}. Svaka riječ mora počinjati njime.`],
+      ['answer-form', 'Upiši po jednu riječ u svaku kategoriju. Kad je riječ u rječniku, uz polje se upali kvačica – ostali je vide, ali ne i samu riječ.'],
+      ['hint-btn', 'Zapneš li, „💡 Šapni mi” daje trag za jedno polje. To polje onda vrijedi najviše 5 bodova.'],
+      ['stop-btn', 'Kad popuniš sva polja, vikni STOP! Bodovi: 15 kad nitko drugi u toj kategoriji nema točnu riječ, 10 za riječ koju nitko drugi nema, 5 kad je netko napisao isto.']
+    ];
+    let i = 0;
+    const box = $('coach');
+    const target = id => (id === 'letter-card' ? $('letter').parentElement : $(id));
+    const clear = () => document.querySelectorAll('.coach-hl').forEach(e => e.classList.remove('coach-hl'));
+    function step() {
+      clear();
+      const [id, text] = steps[i];
+      const el = target(id);
+      if (el && !el.hidden) { el.classList.add('coach-hl'); el.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); }
+      $('coach-step').textContent = `Prva igra · ${i + 1} od ${steps.length}`;
+      $('coach-text').textContent = text;
+      $('coach-next').textContent = i < steps.length - 1 ? 'Dalje' : 'Kreni!';
+      box.hidden = false;
+      $('coach-next').focus({ preventScroll: true });
+    }
+    function finish() {
+      clear();
+      box.hidden = true;
+      $('coach-next').onclick = $('coach-skip').onclick = null;
+      store.setPref('coach.' + p.id, true);
+      window.scrollTo(0, 0);
+      if (S.game === g) done();
+    }
+    $('coach-next').onclick = () => { if (++i < steps.length) step(); else finish(); };
+    $('coach-skip').onclick = finish;
+    step();
   }
 
   function beginClock() {
