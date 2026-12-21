@@ -58,7 +58,14 @@
       saveGame: (token, igra) => call('gds_spremi_igru', { p_token: token, p_igra: igra }),
       /** → {igre: [...]} ili {greska, odjava?} */
       games: token => call('gds_igre', { p_token: token }),
-      logout: token => call('gds_odjava', { p_token: token })
+      logout: token => call('gds_odjava', { p_token: token }),
+      /** Slovo dana: → {ok, vec} ili {greska} */
+      dailySubmit: (token, dan, bodovi, ms, odgovori) =>
+        call('gds_izazov_predaj', { p_token: token, p_dan: dan, p_bodovi: bodovi, p_ms: ms, p_odgovori: odgovori }),
+      /** → {top, broj, ja, odgovori, dani} */
+      dailyBoard: (dan, token) => call('gds_izazov_ljestvica', { p_dan: dan, p_token: token || null }),
+      /** Prihvaćena riječ koje nema u rječniku → prijedlog za rječnik */
+      suggest: (token, kategorija, rijec) => call('gds_predlozi', { p_token: token, p_kategorija: kategorija, p_rijec: rijec })
     };
   }
 

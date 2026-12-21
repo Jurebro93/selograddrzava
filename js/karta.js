@@ -166,13 +166,24 @@
     }).join('');
   }
 
-  function landmarks(cats, labels) {
+  // Otok raste: razina mjesta (0–3) prema broju različitih riječi u toj kategoriji.
+  function growth(p, level) {
+    if (!level) return '';
+    const gold = level >= 3 ? `<circle class="m-gold" cx="${p.x}" cy="${p.y}" r="58"/>` : '';
+    const flag = level >= 2
+      ? `<g class="m-flag"><path d="M${p.x + 34} ${p.y - 30}V${p.y - 76}" stroke-width="4"/><path d="M${p.x + 36} ${p.y - 76}l26 9-26 9z"/></g>` : '';
+    const stars = `<text class="m-stars" x="${p.x}" y="${p.y - 58}">${'★'.repeat(level)}</text>`;
+    return { back: gold, front: flag + stars };
+  }
+
+  function landmarks(cats, labels, levels) {
     const hub = `<g class="ic" transform="translate(${HUB.x - 38} ${HUB.y - 52}) scale(.76)">${HUB_ICON}</g>`;
     return hub + cats.map(k => {
       const p = PLACES[k];
       if (!p) return '';
-      return `<g class="m-place" data-k="${k}"><circle class="m-focus" cx="${p.x}" cy="${p.y}" r="62"/>` +
-        `<g class="ic" transform="translate(${p.x - 44} ${p.y - 48}) scale(.88)">${icon(k)}</g>` +
+      const gr = growth(p, levels && levels[k]) || { back: '', front: '' };
+      return `<g class="m-place" data-k="${k}"><circle class="m-focus" cx="${p.x}" cy="${p.y}" r="62"/>${gr.back}` +
+        `<g class="ic" transform="translate(${p.x - 44} ${p.y - 48}) scale(.88)">${icon(k)}</g>${gr.front}` +
         `<text class="m-label" x="${p.x}" y="${p.y + 72}">${escapeHtml(labels[k] || k)}</text></g>`;
     }).join('');
   }
@@ -182,14 +193,14 @@
 
   /**
    * Crta kartu u host element.
-   * opts: { categories, labels, players: [{id, name, color}], homes: [{key, name}], onHome(key) }
+   * opts: { categories, labels, players: [{id, name, color}], homes: [{key, name}], onHome(key), levels: {kategorija: 0–3} }
    */
   function create(host, opts) {
     const cats = (opts.categories || []).filter(k => PLACES[k]);
     const players = opts.players || [];
     const labels = opts.labels || {};
     host.innerHTML = `<div class="map"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Karta otoka s mjestima za svaku kategoriju">` +
-      `${terrain()}${roads(cats)}${landmarks(cats, labels)}</svg><div class="map-layer"></div></div>`;
+      `${terrain()}${roads(cats)}${landmarks(cats, labels, opts.levels)}</svg><div class="map-layer"></div></div>`;
     const map = host.firstElementChild;
     const layer = map.querySelector('.map-layer');
     const pos = {};

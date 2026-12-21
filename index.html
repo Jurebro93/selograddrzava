@@ -121,6 +121,29 @@
         <span>Svatko na svom mobitelu: napravi sobu, pošalji kod i pišite istovremeno, s kvačicama uživo.</span></span>
       </button>
     </div>
+    <h2 class="menu-h">Uči i skupljaj</h2>
+    <div class="tiles">
+      <button type="button" class="tile hot" id="go-daily">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="34" rx="6" fill="#fff" stroke="#1b2140" stroke-width="3"/><path d="M5 18h38" stroke="#1b2140" stroke-width="3"/><path d="M15 5v8M33 5v8" stroke="#1b2140" stroke-width="3.5" stroke-linecap="round"/><text x="24" y="38" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="17" fill="#e5332a">ABC</text></svg>
+        <strong>Slovo dana</strong><span id="daily-tile-text">Isto slovo za sve, jedan pokušaj</span>
+      </button>
+      <button type="button" class="tile" id="go-quiz">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="#ffd23f" stroke="#1b2140" stroke-width="3"/><path d="M18 19a6 6 0 1 1 9 5c-2 1-3 2-3 4v1" fill="none" stroke="#1b2140" stroke-width="3.5" stroke-linecap="round"/><circle cx="24" cy="35" r="2.4" fill="#1b2140"/></svg>
+        <strong>Kviz znanja</strong><span id="quiz-tile-text">Pitanja iz zanimljivosti</span><i class="badge" id="quiz-badge" hidden></i>
+      </button>
+      <button type="button" class="tile" id="go-practice">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="#fff" stroke="#1b2140" stroke-width="3"/><circle cx="24" cy="24" r="12" fill="#ff6a3d" stroke="#1b2140" stroke-width="3"/><circle cx="24" cy="24" r="4.5" fill="#fff" stroke="#1b2140" stroke-width="3"/></svg>
+        <strong>Vježba</strong><span id="practice-tile-text">Jedna kategorija, 8 slova</span>
+      </button>
+      <button type="button" class="tile" id="go-atlas">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="#5aaee8" stroke="#1b2140" stroke-width="3"/><path d="M12 15c5 1 6 5 10 5s3 6 7 6 3 6 1 10M30 8c-1 4 2 6 6 6M8 28c4 0 6 3 6 7" fill="none" stroke="#1b2140" stroke-width="2.5" stroke-linecap="round"/><path d="M13 16c4 0 6 3 9 4 2 1 1 5 4 6 3 1 4 5 2 9l-6 2c-2-4-6-6-7-10-1-3-4-5-2-11z" fill="#a9d674"/></svg>
+        <strong>Moj atlas</strong><span id="atlas-tile-text">Tvoje države na karti svijeta</span>
+      </button>
+      <button type="button" class="tile" id="go-ach">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 6h20v10a10 10 0 0 1-20 0z" fill="#ffd23f" stroke="#1b2140" stroke-width="3" stroke-linejoin="round"/><path d="M14 9H7c0 7 3 10 8 10M34 9h7c0 7-3 10-8 10" fill="none" stroke="#1b2140" stroke-width="3"/><path d="M24 26v8M16 42h16l-2-8H18z" fill="#ffd23f" stroke="#1b2140" stroke-width="3" stroke-linejoin="round"/></svg>
+        <strong>Postignuća</strong><span id="ach-tile-text">Otok raste dok igraš</span>
+      </button>
+    </div>
     <div class="row">
       <button type="button" class="btn" id="go-baza">Baza odgovora</button>
       <button type="button" class="btn" id="go-stats">Moja statistika</button>
@@ -246,6 +269,7 @@
         <p class="kicker">Postavke domaćina</p>
         <p id="on-summary"></p>
       </div>
+      <div id="on-quiz" class="card quiz mini" hidden></div>
       <div class="row">
         <button type="button" class="btn primary big" id="on-go">Počni igru</button>
         <button type="button" class="link" id="on-rules">Pravila igre</button>
@@ -263,6 +287,7 @@
         <h1 id="wait-title"></h1>
         <p id="wait-text" class="lead"></p>
         <div id="wait-list" class="plist"></div>
+        <div id="wait-quiz" class="quiz mini" hidden></div>
         <div class="row">
           <button type="button" class="btn" id="wait-leave">Izađi iz sobe</button>
         </div>
@@ -293,7 +318,10 @@
       <button type="button" id="stop-btn" class="stop" disabled>STOP</button>
       <div class="stop-text">
         <p id="stop-hint">STOP smiješ viknuti tek kad popuniš sva polja.</p>
-        <button type="button" class="link quit" id="quit-round">Prekini igru</button>
+        <div class="row tight">
+          <button type="button" class="btn small" id="hint-btn" title="Trag za polje u kojem pišeš; to polje donosi najviše 5 bodova">💡 Šapni mi</button>
+          <button type="button" class="link quit" id="quit-round">Prekini igru</button>
+        </div>
       </div>
     </div>
   </section>
@@ -335,6 +363,7 @@
     <ol id="final-rank" class="rank" hidden></ol>
     <div id="final-rounds" class="round-strip"></div>
     <p id="final-learned" class="learned-line" hidden></p>
+    <p id="final-ach" class="ach-line" hidden></p>
     <p class="muted" id="final-saved"></p>
     <div class="row centered">
       <button type="button" class="btn primary big" id="rematch">Revanš</button>
@@ -344,6 +373,111 @@
   </section>
 
   <!-- BAZA ODGOVORA -->
+  <!-- KVIZ ZNANJA -->
+  <section id="s-quiz" class="screen" hidden>
+    <p class="kicker">Kviz znanja</p>
+    <h1 id="quiz-title">Sjećaš li se?</h1>
+    <p id="quiz-lead" class="lead muted"></p>
+    <div id="quiz-start" class="on-grid">
+      <div class="card on-card">
+        <h2>Ponavljanje</h2>
+        <p class="muted" id="quiz-due-text"></p>
+        <button type="button" class="btn primary" id="quiz-due">Ponovi</button>
+      </div>
+      <div class="card on-card">
+        <h2>Brzi kviz</h2>
+        <p class="muted">10 pitanja iz svih zanimljivosti u igri. Što ne znaš, vraća se u ponavljanju.</p>
+        <button type="button" class="btn" id="quiz-random">Kreni</button>
+      </div>
+    </div>
+    <div id="quiz-box" class="card narrow quiz" hidden></div>
+    <div id="quiz-done" class="card narrow" hidden></div>
+    <div class="row"><button type="button" class="btn" id="quiz-back">Natrag u izbornik</button></div>
+  </section>
+
+  <!-- VJEŽBA KATEGORIJE -->
+  <section id="s-practice" class="screen" hidden>
+    <p class="kicker">Vježba</p>
+    <h1 id="pr-title">Vježba kategorije</h1>
+    <div id="pr-setup">
+      <p class="lead muted" id="pr-lead"></p>
+      <fieldset>
+        <legend>Kategorija</legend>
+        <div class="seg" id="pr-cats"></div>
+      </fieldset>
+      <div class="row">
+        <button type="button" class="btn primary big" id="pr-go">Kreni: 8 slova</button>
+        <button type="button" class="btn" id="pr-back">Natrag</button>
+      </div>
+    </div>
+    <div id="pr-play" hidden>
+      <div class="pr-top">
+        <div class="note-card"><span>Slovo</span><b id="pr-letter">A</b></div>
+        <div class="hud-mid">
+          <p class="kicker" id="pr-step"></p>
+          <div class="timer"><i id="pr-bar"></i></div>
+          <p class="hud-line"><b id="pr-time"></b><span id="pr-score" class="muted"></span></p>
+        </div>
+      </div>
+      <form id="pr-form" class="card narrow" autocomplete="off">
+        <label for="pr-input" id="pr-label"></label>
+        <div class="row tight">
+          <input id="pr-input" maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done">
+          <button type="submit" class="btn primary" id="pr-check">Provjeri</button>
+        </div>
+      </form>
+      <div id="pr-result" class="card narrow" hidden></div>
+      <div class="row">
+        <button type="button" class="btn primary" id="pr-next" hidden>Sljedeće slovo</button>
+        <button type="button" class="link quit" id="pr-quit">Prekini vježbu</button>
+      </div>
+    </div>
+    <div id="pr-done" class="card narrow" hidden></div>
+  </section>
+
+  <!-- SLOVO DANA -->
+  <section id="s-daily" class="screen" hidden>
+    <p class="kicker" id="dl-kicker">Slovo dana</p>
+    <h1 id="dl-title">Slovo dana</h1>
+    <div id="dl-intro">
+      <p class="lead" id="dl-lead"></p>
+      <div class="chips" id="dl-cats"></div>
+      <p class="muted" id="dl-streak"></p>
+      <div class="row">
+        <button type="button" class="btn primary big" id="dl-go">Kreni</button>
+        <button type="button" class="btn" id="dl-back">Natrag</button>
+      </div>
+    </div>
+    <div id="dl-play" hidden>
+      <div class="pr-top">
+        <div class="note-card"><span>Slovo</span><b id="dl-letter">?</b></div>
+        <div class="hud-mid">
+          <div class="timer"><i id="dl-bar"></i></div>
+          <p class="hud-line"><b id="dl-time"></b><span class="muted" id="dl-count"></span></p>
+        </div>
+      </div>
+      <form id="dl-form" class="answers" autocomplete="off"></form>
+      <div class="stop-bar">
+        <button type="button" id="dl-stop" class="stop" disabled>STOP</button>
+        <div class="stop-text"><p id="dl-hint">STOP smiješ viknuti kad popuniš sva polja.</p></div>
+      </div>
+    </div>
+    <div id="dl-result" hidden></div>
+    <div class="row" id="dl-after" hidden><button type="button" class="btn" id="dl-menu">Natrag u izbornik</button></div>
+  </section>
+
+  <!-- POSTIGNUĆA I OTOK -->
+  <section id="s-ach" class="screen" hidden>
+    <p class="kicker">Postignuća</p>
+    <h1 id="ach-title">Tvoj otok</h1>
+    <p id="ach-lead" class="lead muted"></p>
+    <div id="ach-map"></div>
+    <div id="ach-levels" class="lvl-list"></div>
+    <h2>Postignuća <span id="ach-count" class="muted"></span></h2>
+    <div id="ach-list" class="ach-grid"></div>
+    <div class="row"><button type="button" class="btn" id="ach-back">Natrag u izbornik</button></div>
+  </section>
+
   <section id="s-baza" class="screen" hidden>
     <p class="kicker">Uči kroz igru</p>
     <h1>Baza odgovora</h1>
@@ -533,6 +667,9 @@
 <script src="js/karta.js"></script>
 <script src="js/soba.js"></script>
 <script src="js/cinjenice.js"></script>
+<script src="js/ucenje.js"></script>
+<script src="js/postignuca.js"></script>
+<script src="js/izazov.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

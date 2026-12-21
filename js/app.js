@@ -189,6 +189,10 @@
     S.fieldTimers = {};
     S.timer = null;
     S.spin = null;
+    clearInterval(S.prTimer);
+    S.prTimer = null;
+    clearInterval(S.dlTimer);
+    S.dlTimer = null;
   }
 
   // Figurica u izborniku šeta po otoku.
@@ -480,6 +484,8 @@
       if (firstBot < 0) S.players.push(p); else S.players.splice(firstBot, 0, p);
       openSetup();
     }
+    // Prvi put na ovom uređaju: postignuća iz starijih igara zapišu se bez obavijesti.
+    if (!store.getPref('ach.' + p.id, null)) checkAchievements(p, { silent: true });
     if (tokens[p.id]) syncGames(p);
   }
 
@@ -493,6 +499,7 @@
     if (!Array.isArray(r.igre)) return;
     const added = store.importGames(r.igre);
     if (added) {
+      checkAchievements(p, { silent: true });
       toast(`Statistika za ${p.name} je učitana s poslužitelja (${added} ${plural(added, 'igra', 'igre', 'igara')}).`);
       if (!$('s-menu').hidden && S.me && S.me.id === p.id) renderMenuStats();
       if (!$('s-stats').hidden && S.statsFor === p.id) renderStats();
@@ -534,8 +541,9 @@
     S.players = [me];
     $('menu-hello').textContent = `Bok, ${me.name}!`;
     renderMenuStats();
+    renderTiles();
     show('s-menu');
-    const map = M.create($('menu-map'), { categories: S.settings.categories, labels: LABELS, players: mapPlayers() });
+    const map = M.create($('menu-map'), { categories: S.settings.categories, labels: LABELS, players: mapPlayers(), levels: islandOf(me.id).levels });
     startIdle(map, me.id, S.settings.categories);
   }
 
@@ -776,6 +784,8 @@
     c.turnLimit = c.turnLimit || c.limitMs;
     setTimer(1, c.turnLimit);
     $('quit-round').textContent = c.online ? 'Izađi iz sobe' : 'Prekini igru';
+    lastField = null;
+    updateHintBtn();
     $('toast').hidden = true;   // obavijest ne smije prekriti polja
     show('s-round');
     S.map = M.create($('round-map'), { categories: rec.categories, labels: LABELS, players: mapPlayers() });
@@ -873,6 +883,7 @@
     if (c.online) c.turnLimit = Math.max(1000, c.deadline - Date.now());
     clearInterval(S.timer);
     S.timer = setInterval(tick, 100);
+    updateHintBtn();
     tick();
   }
 
@@ -967,6 +978,7 @@
       if (i.value.trim()) fill[k] = c.found[p.id][k] != null ? c.found[p.id][k] : Math.round(elapsed);
     });
     $('stop-btn').disabled = true;
+    $('hint-btn').disabled = true;
     c.raw[p.id] = answers;
     c.fillMs[p.id] = fill;
     c.timeMs[p.id] = Math.round(elapsed);
@@ -1024,6 +1036,7 @@
           const cell = P.checkAnswer((c.raw[p.id] || {})[k], k, c.letter, index);
           // Kad igra samo jedan čovjek, nema tko glasati: odlučuje sudac (AI ako je dostupan, inače pravilo).
           if (cell.status === 'unknown' && solo) { cell.verdict = B.judge(cell.text); cell.judge = 'racunalo'; }
+          if (c.hints && c.hints[p.id] === k) cell.hinted = true;
           c.cells[p.id][k] = cell;
         }
       }
@@ -1049,6 +1062,8 @@
     const group = humans().length > 1;
     const st = online && S.net ? S.net.st : null;
     c.totals = P.scoreRound(c.cells, ids, rec.categories);
+    // Polje uz šapat donosi najviše 5 bodova (šapat postoji samo u igri na jednom uređaju).
+    if (!online && c.hints) c.totals = U.capHinted(c.cells, ids, rec.categories);
     let pending = 0, askable = 0;
     // Prvi prikaz runde: odgovori se otkrivaju kategoriju po kategoriju, kao kad se čita naglas.
     const reveal = !c.revealed && !reduceMotion;
@@ -1098,6 +1113,7 @@
           extra += '<span class="rv-tag learned">naučeno kroz igru</span>';
         }
       }
+      if (cell.hinted) extra += '<span class="rv-tag hinted">šapnuto: najviše 5 bodova</span>';
       const pts = cell.points || 0;
       return `<div class="rv-row" style="--pc:${COLORS[pi]}"><span class="rv-who">${esc(p.name)}</span><span class="pts p${pts}" aria-label="${pts} bodova">${pts}</span>` +
         `<span class="rv-ans${cell.text ? '' : ' none'}">${esc(cell.text || '—')}</span>` +
@@ -1177,6 +1193,7 @@
         const out = { text: x.text, status: x.status, points: x.points || 0, group: x.group };
         if (x.canonical) out.canonical = x.canonical;
         if (x.verdict) { out.verdict = x.verdict; out.judge = x.judge; }
+        if (x.hinted) out.hinted = true;
         cells[id][k] = out;
       }
     }
@@ -1281,8 +1298,20 @@
       rec.learned[p.id] = list;
       list.forEach(key => learnedNames.push(`${key.split('|')[1]}${humans().length > 1 ? ` (${p.name})` : ''}`));
     }
+    const islandBefore = Object.fromEntries(humans().map(p => [p.id, islandOf(p.id)]));
     store.addGame(rec);
     uploadGame(rec);
+    const suggested = sendSuggestions(rec);
+    const grown = [];
+    for (const p of humans()) {
+      const g = islandGrowth(islandBefore[p.id], islandOf(p.id));
+      if (g.length) grown.push(`${humans().length > 1 ? p.name + ': ' : ''}${g.join(', ')}`);
+    }
+    const achLines = checkAchievements(humans(), { toast: false });
+    $('final-ach').hidden = !achLines.length && !grown.length;
+    $('final-ach').innerHTML = (achLines.length ? `<b>${achLines.length === 1 ? 'Novo postignuće' : 'Nova postignuća'}:</b> ${esc(achLines.join(', '))}` : '') +
+      (achLines.length && grown.length ? '<br>' : '') +
+      (grown.length ? `<b>Otok raste:</b> ${esc(grown.join(' · '))}` : '');
     $('final-learned').hidden = !learnedNames.length;
     $('final-learned').textContent = learnedNames.length ? `Naučeno kroz igru: ${learnedNames.join(', ')}` : '';
 
@@ -1310,6 +1339,7 @@
       : store.isPersistent()
         ? (S.net ? 'Igra je spremljena u tvoju statistiku na ovom uređaju.' : 'Igra je spremljena; statistika svakog prijavljenog igrača je ažurirana.')
         : 'Statistika vrijedi dok je stranica otvorena (pohrana preglednika nije dostupna).';
+    if (suggested) $('final-saved').textContent += ` ${suggested} ${plural(suggested, 'prihvaćena riječ koje nema', 'prihvaćene riječi kojih nema', 'prihvaćenih riječi kojih nema')} u rječniku ${plural(suggested, 'poslana je', 'poslane su', 'poslano je')} kao prijedlog za rječnik.`;
     $('rematch').textContent = S.net ? 'Natrag u sobu' : 'Revanš';
     S.game = null;
     show('s-final');
@@ -1838,6 +1868,7 @@
 
       $('on-host-settings').hidden = !net.isHost;
       $('on-guest-settings').hidden = net.isHost;
+      if (net.isHost) $('on-quiz').hidden = true; else miniQuiz($('on-quiz'));
       if (net.isHost) renderHostSettings();
       else {
         $('on-summary').textContent = g && g.cats.length
@@ -1931,6 +1962,8 @@
         `<span class="nm">${esc(p.name)}<small>${esc(sub)}</small></span></div>`;
     }).join('');
     if ($('s-wait').hidden) show('s-wait');
+    // Dulje čekanje (igra u tijeku, domaćin se ne javlja): pitanje iz zanimljivosti.
+    if (mode === 'collect') $('wait-quiz').hidden = true; else miniQuiz($('wait-quiz'));
     const map = M.create($('wait-map'), {
       categories: g ? g.cats : S.settings.categories, labels: LABELS,
       players: people.map(p => ({ id: p.id, name: p.name, color: COLORS[p.i] }))
@@ -2127,6 +2160,670 @@
     });
     rec.totals = Object.fromEntries(S.players.map((p, i) => [p.id, g.tot[i]]));
     finishGame();
+  }
+
+  // ---------- Kviz znanja, ponavljanje s razmakom, vježba i "Šapni mi" ----------
+  const U = window.Ucenje;
+  const wordsCache = {};
+  /** Sve riječi kategorije iz rječnika (prvi oblik). */
+  function wordsOf(cat) {
+    if (!wordsCache[cat]) wordsCache[cat] = [...(index[cat] || new Map()).values()].filter(e => e.main).map(e => e.canonical);
+    return wordsCache[cat];
+  }
+  const splitKey = key => { const i = key.indexOf('|'); return [key.slice(0, i), key.slice(i + 1)]; };
+  const factOfKey = key => { const [k, w] = splitKey(key); return CAT[k] ? factText(k, w) : null; };
+  const hasFact = key => !!factOfKey(key);
+  function allFactKeys() {
+    const out = [];
+    for (const [cat, list] of Object.entries(C.FACTS)) if (CAT[cat]) for (const w of Object.keys(list)) out.push(cat + '|' + w);
+    return out;
+  }
+  const srsOf = pid => Object.assign({}, store.getPref('srs.' + pid, {}) || {});
+  const dueFor = pid => U.dueKeys(srsOf(pid), seenOf(pid), hasFact, Date.now());
+  function inTime(ms) {
+    const d = ms - Date.now();
+    if (d <= 60000) return 'za minutu';
+    if (d < 3600000) return `za ${Math.round(d / 60000)} min`;
+    if (d < 86400000) { const h = Math.round(d / 3600000); return `za ${h} ${plural(h, 'sat', 'sata', 'sati')}`; }
+    const n = Math.round(d / 86400000);
+    return `za ${n} ${plural(n, 'dan', 'dana', 'dana')}`;
+  }
+
+  /** Pitanje s ponuđenim odgovorima u spremniku; opts: step, kicker, nextLabel, onAnswer(ok), onNext(). */
+  function renderQuestion(box, q, opts) {
+    box.innerHTML = (opts.kicker ? `<p class="kicker">${esc(opts.kicker)}</p>` : '') +
+      `<p class="q-ask">${M.iconSvg(q.cat)}${esc(q.ask)}${opts.step ? `<small>${esc(opts.step)}</small>` : ''}</p>` +
+      `<p class="q-clue">${esc(q.clue)}</p>` +
+      `<div class="q-opts">${q.options.map(w => `<button type="button" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>` +
+      '<p class="q-fact" hidden></p>' +
+      `<div class="row tight"><button type="button" class="btn primary q-next" hidden>${esc(opts.nextLabel || 'Dalje')}</button></div>`;
+    box.hidden = false;
+    let answered = false;
+    box.querySelector('.q-opts').addEventListener('click', e => {
+      const b = e.target.closest('button[data-w]');
+      if (!b || answered) return;
+      answered = true;
+      const ok = b.dataset.w === q.word;
+      box.querySelectorAll('.q-opts button').forEach(x => {
+        x.disabled = true;
+        if (x.dataset.w === q.word) x.classList.add('ok');
+      });
+      if (!ok) b.classList.add('bad');
+      const f = box.querySelector('.q-fact');
+      f.innerHTML = `${ok ? 'Točno!' : 'Nije.'} <b>${esc(q.word)}</b>: ${esc(q.fact)}`;
+      f.hidden = false;
+      sfx(ok ? 'found' : 'wrong');
+      if (opts.onAnswer) opts.onAnswer(ok);
+      const next = box.querySelector('.q-next');
+      next.hidden = false;
+      next.focus({ preventScroll: true });
+    });
+    box.querySelector('.q-next').addEventListener('click', () => { if (opts.onNext) opts.onNext(); });
+  }
+
+  function recordAnswer(pid, key, ok, mode) {
+    const srs = srsOf(pid);
+    // U brzom kvizu pogrešan odgovor ubacuje riječ u ponavljanje; točan na novu riječ je ne dodaje.
+    if (mode === 'due' || srs[key] || !ok) {
+      U.answer(srs, key, ok, Date.now(), seenOf(pid)[key]);
+      store.setPref('srs.' + pid, srs);
+    }
+    const qs = store.getPref('quiz.' + pid, null) || { n: 0, ok: 0 };
+    store.setPref('quiz.' + pid, { n: qs.n + 1, ok: qs.ok + (ok ? 1 : 0) });
+    markSeen([pid], [key]);
+  }
+
+  function openQuiz() {
+    const me = S.me;
+    if (!me) return openLogin(0);
+    const due = dueFor(me.id);
+    const pr = U.progress(srsOf(me.id));
+    $('quiz-lead').textContent = 'Riječi koje ti je igra pokazala (nakon runde, u bazi odgovora ili kao šapat) vraćaju se kao pitanja: ' +
+      'prvi put nakon 12 sati, a svaki točan odgovor produljuje razmak na 1, 3, 7, 16 i 35 dana.' +
+      (pr.total ? ` U ponavljanju je ${pr.total} ${plural(pr.total, 'riječ', 'riječi', 'riječi')}, a ${pr.known} već dobro znaš.` : '');
+    const next = U.nextDue(srsOf(me.id), seenOf(me.id), hasFact);
+    $('quiz-due-text').textContent = due.length
+      ? `Na redu ${due.length === 1 ? 'je' : 'su'} ${due.length} ${plural(due.length, 'pitanje', 'pitanja', 'pitanja')}.`
+      : next ? `Sljedeće pitanje stiže ${inTime(next)}.` : 'Još nema riječi za ponavljanje: igraj i otvaraj zanimljivosti nakon runde ili u bazi odgovora.';
+    $('quiz-due').disabled = !due.length;
+    $('quiz-start').hidden = false;
+    $('quiz-box').hidden = true;
+    $('quiz-done').hidden = true;
+    show('s-quiz');
+  }
+
+  function startQuiz(keys, mode) {
+    S.quiz = { keys, i: 0, ok: 0, mode, pid: S.me.id };
+    $('quiz-start').hidden = true;
+    $('quiz-done').hidden = true;
+    nextQuestion();
+  }
+
+  function nextQuestion() {
+    const z = S.quiz;
+    if (z.i >= z.keys.length) return finishQuiz();
+    const key = z.keys[z.i];
+    const q = U.makeQuestion(key, factOfKey(key), wordsOf(splitKey(key)[0]));
+    renderQuestion($('quiz-box'), q, {
+      step: `${z.i + 1}/${z.keys.length}`,
+      nextLabel: z.i + 1 < z.keys.length ? 'Dalje' : 'Rezultat',
+      onAnswer: ok => { recordAnswer(z.pid, key, ok, z.mode); if (ok) z.ok++; },
+      onNext: () => { z.i++; nextQuestion(); }
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function finishQuiz() {
+    const z = S.quiz;
+    $('quiz-box').hidden = true;
+    const pct = Math.round((z.ok / z.keys.length) * 100);
+    $('quiz-done').innerHTML = `<p class="kicker">${z.mode === 'due' ? 'Ponavljanje' : 'Brzi kviz'}</p>` +
+      `<p class="q-score">${z.ok} / ${z.keys.length}</p>` +
+      `<p>${pct >= 80 ? 'Odlično!' : pct >= 50 ? 'Dobro je, još malo.' : 'Svaki krug je bolji.'} ` +
+      (z.mode === 'due' ? 'Točni odgovori vraćaju se tek za nekoliko dana, a pogrešni već za 10 minuta.' : 'Pitanja s pogrešnim odgovorom vraćaju se u ponavljanju.') + '</p>' +
+      '<div class="row"><button type="button" class="btn primary" id="quiz-again">Još jedan krug</button></div>';
+    $('quiz-done').hidden = false;
+    sfx('done');
+    checkAchievements(S.me);
+  }
+
+  $('go-quiz').addEventListener('click', () => openQuiz());
+  $('quiz-back').addEventListener('click', () => openMenu());
+  $('quiz-due').addEventListener('click', () => { const due = dueFor(S.me.id); if (due.length) startQuiz(due.slice(0, 10), 'due'); });
+  $('quiz-random').addEventListener('click', () => startQuiz(U.shuffle(allFactKeys()).slice(0, 10), 'random'));
+  $('quiz-done').addEventListener('click', e => { if (e.target.id === 'quiz-again') openQuiz(); });
+
+  /** Jedno pitanje dok se čeka (online soba): prvo ono na redu za ponavljanje, pa viđeno, pa bilo koje. */
+  function miniQuiz(box) {
+    const me = S.me;
+    if (!me || box.dataset.live === '1') { box.hidden = false; return; }
+    box.dataset.live = '1';
+    const due = dueFor(me.id);
+    const seen = Object.keys(seenOf(me.id)).filter(hasFact);
+    const key = due[0] || (seen.length && Math.random() < 0.5 ? seen[Math.floor(Math.random() * seen.length)] : null) ||
+      U.shuffle(allFactKeys())[0];
+    const q = U.makeQuestion(key, factOfKey(key), wordsOf(splitKey(key)[0]));
+    renderQuestion(box, q, {
+      kicker: 'Dok čekaš: pitanje iz zanimljivosti',
+      nextLabel: 'Novo pitanje',
+      onAnswer: ok => recordAnswer(me.id, key, ok, due[0] === key ? 'due' : 'random'),
+      onNext: () => { box.dataset.live = ''; miniQuiz(box); }
+    });
+  }
+
+  // ---------- Šapni mi: trag za jedno polje u rundi ----------
+  let lastField = null;
+  $('answer-form').addEventListener('focusin', e => { if (e.target.tagName === 'INPUT') lastField = e.target; });
+  function updateHintBtn() {
+    const c = S.game && S.game.cur;
+    const btn = $('hint-btn');
+    btn.hidden = !c || !!c.online;
+    if (!c || c.online) return;
+    const writer = S.players[c.active];
+    btn.disabled = !S.timer || !writer || !!(c.hints && c.hints[writer.id]);
+  }
+  $('hint-btn').addEventListener('click', () => {
+    const c = S.game && S.game.cur;
+    if (!c || !S.timer || c.online) return;
+    const pid = S.players[c.active].id;
+    c.hints = c.hints || {};
+    if (c.hints[pid]) return;
+    const inputs = [...$('answer-form').querySelectorAll('input')];
+    const empty = inputs.filter(i => !i.value.trim());
+    const target = (lastField && inputs.includes(lastField) && !lastField.value.trim() ? lastField : null) || empty[0] || lastField || inputs[0];
+    if (!target) return;
+    const k = target.dataset.k;
+    const h = U.hint(k, c.letter, P.candidates(index, k, c.letter), factText);
+    if (!h) { toast(`Za ${CAT[k].label} na ${c.letter} u bazi nema nijedne riječi – ovdje ni šapat ne pomaže.`); return; }
+    c.hints[pid] = k;
+    target.closest('.ans').insertAdjacentHTML('beforeend',
+      `<p class="hint-bubble"><b>${esc(h.prefix)}…</b>${h.clue ? ' ' + esc(h.clue) : ''}</p>`);
+    markSeen([pid], [k + '|' + h.word]);
+    sfx('reveal');
+    updateHintBtn();
+    target.focus();
+  });
+
+  // ---------- Vježba jedne kategorije ----------
+  const PRACTICE_LETTERS = 8, PRACTICE_MS = 20000;
+  function openPractice() {
+    const me = S.me;
+    if (!me) return openLogin(0);
+    const st = ST.computeStats(me.id, store.gamesFor(me.id));
+    const weak = st.worstCategory && CAT[st.worstCategory] ? st.worstCategory : null;
+    if (!S.prCat || !CAT[S.prCat]) S.prCat = weak || 'drzava';
+    $('pr-lead').textContent = (weak ? `Prema tvojoj statistici najslabija ti je kategorija ${CAT[weak].label}. ` : '') +
+      `Vježba: jedna kategorija, ${PRACTICE_LETTERS} slova, ${PRACTICE_MS / 1000} sekundi za svako. Nakon svakog slova vidiš što je još moglo proći, sa zanimljivostima. Vježba se ne broji u statistiku igara.`;
+    seg('pr-cats', R.CATEGORIES.map(c => [c.key, LABELS[c.key]]), S.prCat, v => { S.prCat = v; });
+    $('pr-setup').hidden = false;
+    $('pr-play').hidden = true;
+    $('pr-done').hidden = true;
+    show('s-practice');
+  }
+
+  function startPractice() {
+    const cat = S.prCat;
+    const usable = ALL_LETTERS.filter(l => P.candidates(index, cat, l).length >= 3);
+    const letters = U.shuffle(usable).slice(0, PRACTICE_LETTERS);
+    if (!letters.length) { toast('Za ovu kategoriju u bazi nema dovoljno riječi.'); return; }
+    S.pr = { cat, letters, i: 0, ok: 0, pid: S.me.id };
+    $('pr-setup').hidden = true;
+    $('pr-done').hidden = true;
+    $('pr-play').hidden = false;
+    practiceStep();
+  }
+
+  function stopPracticeTimer() { clearInterval(S.prTimer); S.prTimer = null; }
+
+  function practiceStep() {
+    const z = S.pr;
+    const letter = z.letters[z.i];
+    z.t0 = performance.now();
+    z.done = false;
+    $('pr-letter').textContent = letter;
+    $('pr-step').textContent = `${CAT[z.cat].label} · slovo ${z.i + 1} od ${z.letters.length}`;
+    $('pr-score').textContent = `Pogođeno: ${z.ok}`;
+    $('pr-label').innerHTML = `${M.iconSvg(z.cat)}${esc(CAT[z.cat].label)} na ${esc(letter)}`;
+    const inp = $('pr-input');
+    inp.value = '';
+    inp.disabled = false;
+    inp.placeholder = letter + '…';
+    $('pr-check').disabled = false;
+    $('pr-result').hidden = true;
+    $('pr-next').hidden = true;
+    inp.focus({ preventScroll: true });
+    sfx('letter');
+    stopPracticeTimer();
+    S.prTimer = setInterval(() => {
+      const left = Math.max(0, PRACTICE_MS - (performance.now() - z.t0));
+      $('pr-bar').style.width = (left / PRACTICE_MS * 100).toFixed(1) + '%';
+      $('pr-bar').parentElement.classList.toggle('warn', left < 5000);
+      $('pr-time').textContent = `0:${String(Math.ceil(left / 1000)).padStart(2, '0')}`;
+      if (left <= 0) practiceCheck();
+    }, 100);
+  }
+
+  function practiceCheck() {
+    const z = S.pr;
+    if (!z || z.done) return;
+    z.done = true;
+    stopPracticeTimer();
+    const letter = z.letters[z.i];
+    const inp = $('pr-input');
+    inp.disabled = true;
+    $('pr-check').disabled = true;
+    const cell = P.checkAnswer(inp.value, z.cat, letter, index);
+    const ok = cell.status === 'valid';
+    if (ok) z.ok++;
+    const head = ok ? `<p class="pr-res ok">✓ ${esc(cell.canonical || cell.text)}</p>`
+      : cell.status === 'empty' ? '<p class="pr-res bad">Vrijeme je isteklo.</p>'
+        : cell.status === 'unknown' ? `<p class="pr-res bad">„${esc(cell.text)}” nije u rječniku.</p><p class="muted">Možda je točno, ali u vježbi se broji samo ono što je u rječniku.</p>`
+          : `<p class="pr-res bad">✗ ${esc(cell.text)}: ${esc(STATUS[cell.status] || 'ne vrijedi')}.</p>`;
+    const used = new Set(ok && cell.canonical ? [cell.canonical] : []);
+    const sug = C.suggest(z.cat, P.candidates(index, z.cat, letter), used, 4).words;
+    const withFacts = sug.filter(w => factText(z.cat, w));
+    markSeen([z.pid], withFacts.map(w => z.cat + '|' + w));
+    $('pr-result').innerHTML = head + (sug.length ? `<p class="muted">${ok ? 'Moglo je i' : 'Moglo je'}:</p><ul class="fact-list">${sug.map(w => {
+      const f = factText(z.cat, w);
+      return `<li><b>${esc(w)}</b>${f ? esc(f) : ''}</li>`;
+    }).join('')}</ul>` : '');
+    $('pr-result').hidden = false;
+    $('pr-score').textContent = `Pogođeno: ${z.ok}`;
+    sfx(ok ? 'found' : 'wrong');
+    const last = z.i >= z.letters.length - 1;
+    $('pr-next').textContent = last ? 'Rezultat' : 'Sljedeće slovo';
+    $('pr-next').hidden = false;
+    $('pr-next').focus({ preventScroll: true });
+  }
+
+  function practiceNext() {
+    const z = S.pr;
+    if (z.i < z.letters.length - 1) { z.i++; practiceStep(); return; }
+    const log = store.getPref('practice.' + z.pid, null) || {};
+    const prev = log[z.cat] || { n: 0, ok: 0, best: 0 };
+    log[z.cat] = { n: prev.n + z.letters.length, ok: prev.ok + z.ok, best: Math.max(prev.best || 0, z.ok) };
+    store.setPref('practice.' + z.pid, log);
+    $('pr-play').hidden = true;
+    $('pr-done').innerHTML = `<p class="kicker">${esc(CAT[z.cat].label)}</p><p class="q-score">${z.ok} / ${z.letters.length}</p>` +
+      `<p>${z.ok === z.letters.length ? 'Savršeno!' : z.ok >= z.letters.length / 2 ? 'Dobra vježba.' : 'Ova kategorija treba još vježbe.'} Riječi sa zanimljivostima iz vježbe vraćaju se u Kvizu znanja.</p>` +
+      '<div class="row"><button type="button" class="btn primary" id="pr-again">Još jednom</button><button type="button" class="btn" id="pr-menu">Natrag u izbornik</button></div>';
+    $('pr-done').hidden = false;
+    sfx('done');
+    checkAchievements(S.me);
+  }
+
+  $('go-practice').addEventListener('click', () => openPractice());
+  $('pr-back').addEventListener('click', () => openMenu());
+  $('pr-go').addEventListener('click', () => startPractice());
+  $('pr-form').addEventListener('submit', e => { e.preventDefault(); practiceCheck(); });
+  $('pr-next').addEventListener('click', () => practiceNext());
+  $('pr-quit').addEventListener('click', () => { stopPracticeTimer(); openPractice(); });
+  $('pr-done').addEventListener('click', e => {
+    if (e.target.id === 'pr-again') startPractice();
+    if (e.target.id === 'pr-menu') openMenu();
+  });
+
+  // ---------- Postignuća i otok koji raste ----------
+  const A = window.Postignuca, I = window.Izazov;
+  const dailyLog = pid => Object.assign({}, store.getPref('daily.' + pid, {}) || {});
+  const dailyDays = pid => Object.keys(dailyLog(pid)).filter(d => dailyLog(pid)[d].done);
+  function achExtra(pid) {
+    const quiz = store.getPref('quiz.' + pid, null) || {};
+    const pr = store.getPref('practice.' + pid, null) || {};
+    return {
+      quizOk: quiz.ok || 0,
+      practiceBest: Math.max(0, ...Object.values(pr).map(x => (x && x.best) || 0)),
+      dailyStreak: I.bestStreak(dailyDays(pid))
+    };
+  }
+  const islandOf = pid => A.island(pid, store.gamesFor(pid));
+
+  /**
+   * Zapiše nova postignuća. silent: samo zapiše (npr. igre stigle s poslužitelja), bez obavijesti.
+   * Vraća popis poruka "ime: naslov" za nova postignuća.
+   */
+  function checkAchievements(who, opts) {
+    const people = (Array.isArray(who) ? who : [who]).filter(p => p && !p.bot && !p.net);
+    const silent = !!(opts && opts.silent);
+    const many = people.length > 1;
+    const lines = [];
+    for (const p of people) {
+      const all = A.compute(p.id, store.gamesFor(p.id), achExtra(p.id));
+      const known = store.getPref('ach.' + p.id, null);
+      const u = Object.assign({}, known || {});
+      const fresh = A.newlyDone(all, u);
+      if (!fresh.length && known) continue;
+      fresh.forEach(a => { u[a.id] = Date.now(); });
+      store.setPref('ach.' + p.id, u);
+      fresh.forEach(a => lines.push(`${a.icon} ${a.title}${many ? ` (${p.name})` : ''}`));
+    }
+    if (!silent && lines.length && opts && opts.toast === false) setTimeout(() => sfx('achieve'), 1100);
+    else if (!silent && lines.length) {
+      const shown = lines.length > 3 ? lines.slice(0, 3).join(', ') + ` i još ${lines.length - 3}` : joinNames(lines);
+      toast(`${lines.length === 1 ? 'Novo postignuće' : 'Nova postignuća'}: ${shown}`, 6000);
+      sfx('achieve');
+    }
+    return silent ? [] : lines;
+  }
+
+  /** Što je na otoku naraslo između dva stanja: "Država ★★". */
+  function islandGrowth(before, after) {
+    return Object.keys(after.levels).filter(k => CAT[k] && (after.levels[k] || 0) > (before.levels[k] || 0))
+      .map(k => `${CAT[k].label} ${'★'.repeat(after.levels[k])}`);
+  }
+
+  function openAch() {
+    const me = S.me;
+    if (!me) return openLogin(0);
+    const games = store.gamesFor(me.id);
+    const isl = islandOf(me.id);
+    const cats = R.CATEGORIES.map(c => c.key);
+    const maxStars = cats.length * A.LEVELS.length;
+    $('ach-title').textContent = `Otok: ${me.name}`;
+    $('ach-lead').textContent = `Svako mjesto na otoku raste kad u toj kategoriji skupiš ${A.LEVELS.join(', ').replace(/, (\d+)$/, ' i $1')} različitih točnih riječi: ` +
+      `prvo dobije zvjezdicu, onda zastavicu, a na kraju zlatni krug. Otok ima ${isl.total} od ${maxStars} zvjezdica.`;
+    M.create($('ach-map'), { categories: cats, labels: LABELS, players: [{ id: me.id, name: me.name, color: COLORS[0] }], levels: isl.levels });
+    $('ach-levels').innerHTML = cats.map(k => {
+      const n = isl.counts[k] || 0, lvl = isl.levels[k] || 0;
+      const next = A.LEVELS[lvl];
+      return `<span title="${esc(CAT[k].label)}">${M.iconSvg(k)}${esc(CAT[k].label)} <em>${'★'.repeat(lvl)}${'☆'.repeat(A.LEVELS.length - lvl)}</em>` +
+        `<small>${next ? `${n}/${next}` : n}</small></span>`;
+    }).join('');
+    const list = A.compute(me.id, games, achExtra(me.id));
+    const unlocked = store.getPref('ach.' + me.id, null) || {};
+    const done = list.filter(a => a.done).length;
+    $('ach-count').textContent = `(${done} od ${list.length})`;
+    list.sort((a, b) => (b.done - a.done) || (b.have / b.need - a.have / a.need));
+    $('ach-list').innerHTML = list.map(a =>
+      `<div class="ach${a.done ? ' done' : ''}"><span class="ai" aria-hidden="true">${a.icon}</span><b>${esc(a.title)}</b>` +
+      `<small>${esc(a.desc)}${a.done && unlocked[a.id] ? ` · ${esc(new Date(unlocked[a.id]).toLocaleDateString('hr-HR'))}` : ''}</small>` +
+      `<div class="meter" role="img" aria-label="${a.have} od ${a.need}"><i style="width:${Math.round(a.have / a.need * 100)}%"></i></div></div>`).join('');
+    show('s-ach');
+  }
+  $('go-ach').addEventListener('click', () => openAch());
+  $('ach-back').addEventListener('click', () => openMenu());
+
+  // ---------- Slovo dana ----------
+  let dailyCache = null;
+  function dailyToday() {
+    const day = I.dayKey();
+    if (!dailyCache || dailyCache.day !== day) {
+      dailyCache = I.daily(day, R.CATEGORIES.map(c => c.key), P.STANDARD_LETTERS, (k, l) => P.candidates(index, k, l).length);
+    }
+    return dailyCache;
+  }
+  const dailyStreakNow = pid => I.streak(dailyDays(pid), I.dayKey());
+
+  function saveDaily(pid, day, entry) {
+    const log = dailyLog(pid);
+    log[day] = Object.assign({}, log[day] || {}, entry);
+    // Čuva se zadnjih 120 dana.
+    const keys = Object.keys(log).sort();
+    keys.slice(0, Math.max(0, keys.length - 120)).forEach(k => delete log[k]);
+    store.setPref('daily.' + pid, log);
+  }
+
+  function openDaily() {
+    const me = S.me;
+    if (!me) return openLogin(0);
+    const d = dailyToday();
+    if (!d) { toast('Slovo dana danas nije dostupno.'); return; }
+    S.daily = { day: d.day, pid: me.id, d };
+    const mine = dailyLog(me.id)[d.day];
+    $('dl-title').textContent = 'Slovo dana';
+    $('dl-kicker').textContent = new Date().toLocaleDateString('hr-HR', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('dl-play').hidden = true;
+    $('dl-result').hidden = true;
+    $('dl-after').hidden = true;
+    show('s-daily');
+    if (mine && mine.started && !mine.done) {
+      // Pokušaj je započet pa napušten: vrijedi 0 bodova, kao da je vrijeme isteklo.
+      saveDaily(me.id, d.day, { done: true, points: 0, ms: d.seconds * 1000, cells: {}, abandoned: true });
+    }
+    const now = dailyLog(me.id)[d.day];
+    if (now && now.done) { $('dl-intro').hidden = true; renderDailyResult(); return; }
+    $('dl-intro').hidden = false;
+    $('dl-lead').textContent = `Danas svi igraju isto slovo i istih ${d.categories.length} kategorija. Imaš ${d.seconds} sekundi i samo jedan pokušaj. ` +
+      'Slovo se otkriva kad kreneš. Točna riječ vrijedi 10 bodova, a riječ koju prihvati sudac 5. Kad su sva polja točna, svake 3 preostale sekunde donose još 1 bod.';
+    $('dl-cats').innerHTML = d.categories.map(k => `<span class="chip">${M.iconSvg(k)}${esc(CAT[k].label)}</span>`).join('');
+    const s = dailyStreakNow(me.id);
+    $('dl-streak').textContent = s ? `🔥 Niz: ${s} ${plural(s, 'dan', 'dana', 'dana')} zaredom. Igraj danas da ga nastaviš.` : 'Igraj svaki dan i skupljaj niz dana zaredom.';
+    // Možda je današnji pokušaj već odigran na drugom uređaju.
+    const token = tokens[me.id];
+    if (remote && token) {
+      remote.dailyBoard(d.day, token).then(b => {
+        if (!b || !b.ja || !S.daily || S.daily.day !== d.day) return;
+        const local = dailyLog(me.id)[d.day];
+        if (local && (local.done || local.started)) return;
+        saveDaily(me.id, d.day, { done: true, points: b.ja.bodovi, ms: b.ja.ms, cells: {}, elsewhere: true });
+        if (!$('s-daily').hidden && $('dl-play').hidden) { $('dl-intro').hidden = true; renderDailyResult(b); }
+      });
+    }
+  }
+
+  function startDaily() {
+    const z = S.daily, d = z.d;
+    saveDaily(z.pid, d.day, { started: true, startedAt: Date.now() });
+    z.t0 = performance.now();
+    z.over = false;
+    $('dl-intro').hidden = true;
+    $('dl-play').hidden = false;
+    $('dl-letter').textContent = d.letter;
+    $('dl-form').innerHTML = d.categories.map((k, i) =>
+      `<div class="ans" data-k="${k}"><label for="dl-${k}">${M.iconSvg(k)}${esc(CAT[k].label)}</label>` +
+      `<input id="dl-${k}" data-k="${k}" maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" ` +
+      `placeholder="${esc(d.letter)}…" enterkeyhint="${i === d.categories.length - 1 ? 'done' : 'next'}"></div>`).join('');
+    $('dl-stop').disabled = true;
+    $('dl-hint').textContent = 'STOP smiješ viknuti kad popuniš sva polja.';
+    dailyCount();
+    sfx('letter');
+    const first = $('dl-form').querySelector('input');
+    if (first) first.focus({ preventScroll: true });
+    clearInterval(S.dlTimer);
+    S.dlTimer = setInterval(() => {
+      const limit = d.seconds * 1000;
+      const left = Math.max(0, limit - (performance.now() - z.t0));
+      const bar = $('dl-bar');
+      bar.style.width = (left / limit * 100).toFixed(1) + '%';
+      bar.parentElement.classList.toggle('mid', left < limit / 2 && left >= 10000);
+      bar.parentElement.classList.toggle('warn', left < 10000);
+      const s = Math.ceil(left / 1000);
+      $('dl-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      if (left > 0 && s <= 10 && s !== z.lastTick) { z.lastTick = s; sfx('tick'); }
+      if (left <= 0) finishDaily(false);
+    }, 100);
+  }
+
+  function dailyCount() {
+    const inputs = [...$('dl-form').querySelectorAll('input')];
+    const n = inputs.filter(i => i.value.trim()).length;
+    $('dl-count').textContent = ` · popunjeno ${n}/${inputs.length}`;
+    $('dl-stop').disabled = n < inputs.length;
+    $('dl-hint').textContent = n < inputs.length ? 'STOP smiješ viknuti kad popuniš sva polja.' : 'Sve je popunjeno – STOP!';
+  }
+
+  function finishDaily(stopped) {
+    const z = S.daily;
+    if (!z || z.over) return;
+    z.over = true;
+    clearInterval(S.dlTimer);
+    S.dlTimer = null;
+    const d = z.d;
+    const ms = Math.min(d.seconds * 1000, Math.round(performance.now() - z.t0));
+    const cells = {};
+    for (const k of d.categories) {
+      const inp = $('dl-' + k);
+      const cell = P.checkAnswer(inp ? inp.value : '', k, d.letter, index);
+      if (cell.status === 'unknown') { cell.verdict = B.judge(cell.text); cell.judge = 'racunalo'; }
+      cells[k] = cell;
+    }
+    const sc = I.score(cells, d.categories, ms, d.seconds);
+    const compact = {};
+    for (const k of d.categories) {
+      const c = cells[k];
+      compact[k] = { text: c.text || '', status: c.status, canonical: c.canonical || null, verdict: c.verdict || null, points: sc.per[k] };
+    }
+    saveDaily(z.pid, d.day, { done: true, points: sc.total, base: sc.base, bonus: sc.bonus, ms, cells: compact, stopped: !!stopped });
+    sfx(stopped ? 'stop' : 'done');
+    $('dl-play').hidden = true;
+    renderDailyResult();
+    checkAchievements(byId(z.pid) || S.me);
+    const token = tokens[z.pid];
+    if (remote && token) {
+      const odgovori = {};
+      for (const k of d.categories) odgovori[k] = cells[k].status === 'valid' ? cells[k].canonical : '';
+      remote.dailySubmit(token, d.day, sc.total, ms, odgovori).then(r => {
+        if (r && r.odjava) { delete tokens[z.pid]; return; }
+        loadBoard();
+      });
+    }
+  }
+
+  function renderDailyResult(board) {
+    const z = S.daily, d = z.d;
+    const mine = dailyLog(z.pid)[d.day] || {};
+    const s = dailyStreakNow(z.pid);
+    $('dl-title').textContent = `Slovo dana: ${d.letter}`;
+    const rows = d.categories.map(k => {
+      const c = (mine.cells || {})[k];
+      if (!c) return '';
+      const p = c.points || 0;
+      const why = c.status === 'valid' ? '' : c.status === 'unknown' ? (c.verdict === 'accepted' ? 'nije u rječniku, sudac prihvaća' : 'nije u rječniku, sudac odbija')
+        : STATUS[c.status] || '';
+      return `<div class="dl-row">${M.iconSvg(k)}<span class="w">${esc(c.canonical || c.text || '–')}<small>${esc(CAT[k].label)}${why ? ' · ' + esc(why) : ''}</small></span>` +
+        `<span class="pts p${p}">${p}</span></div>`;
+    }).join('');
+    const note = mine.abandoned ? '<p class="muted">Pokušaj je prekinut prije kraja, pa vrijedi 0 bodova.</p>'
+      : mine.elsewhere ? '<p class="muted">Današnji pokušaj odigran je na drugom uređaju.</p>' : '';
+    // Što je još moglo proći: po dvije riječi iz svake kategorije, sa zanimljivostima.
+    const learn = [];
+    const seenKeys = [];
+    for (const k of d.categories) {
+      const c = (mine.cells || {})[k] || {};
+      const used = new Set(c.canonical ? [c.canonical] : []);
+      const sug = C.suggest(k, P.candidates(index, k, d.letter), used, 2).words;
+      sug.forEach(w => { learn.push([k, w]); if (factText(k, w)) seenKeys.push(k + '|' + w); });
+    }
+    markSeen([z.pid], seenKeys);
+    $('dl-result').innerHTML =
+      `<div class="dl-score"><b>${num(mine.points || 0)}</b><span>${plural(mine.points || 0, 'bod', 'boda', 'bodova')}` +
+      `${mine.bonus ? ` · od toga ${mine.bonus} za brzinu` : ''}${mine.ms ? ` · ${Math.max(1, Math.round(mine.ms / 1000))} s` : ''}</span></div>` +
+      (s ? `<p class="dl-streak-line">🔥 ${s} ${plural(s, 'dan', 'dana', 'dana')} zaredom</p>` : '') + note +
+      (rows ? `<div class="dl-rows">${rows}</div>` : '') +
+      '<h2>Ljestvica dana</h2><div id="dl-board"><p class="muted">Učitavam…</p></div>' +
+      (learn.length ? `<h2>Moglo je i</h2><ul class="fact-list">${learn.map(([k, w]) => {
+        const f = factText(k, w);
+        return `<li>${M.iconSvg(k)}<b>${esc(w)}</b>${f ? esc(f) : ''}</li>`;
+      }).join('')}</ul>` : '') +
+      '<p class="muted">Novo slovo stiže sutra. Riječi sa zanimljivostima vraćaju se u Kvizu znanja.</p>';
+    $('dl-result').hidden = false;
+    $('dl-after').hidden = false;
+    if (board) renderBoard(board); else loadBoard();
+  }
+
+  function loadBoard() {
+    const z = S.daily;
+    if (!z || !$('dl-board')) return;
+    if (!remote) {
+      $('dl-board').innerHTML = '<p class="muted">Ljestvica radi na javnoj stranici igre, gdje se rezultati spremaju na poslužitelj.</p>';
+      return;
+    }
+    remote.dailyBoard(z.day, tokens[z.pid] || null).then(b => {
+      if (S.daily !== z || !$('dl-board')) return;
+      if (!b || b.offline || !Array.isArray(b.top)) {
+        $('dl-board').innerHTML = '<p class="muted">Ljestvica se trenutno ne može učitati.</p>';
+        return;
+      }
+      if (Array.isArray(b.dani)) {
+        // Dani odigrani na drugim uređajima ulaze u niz.
+        const log = dailyLog(z.pid);
+        b.dani.forEach(day => { if (!log[day]) saveDaily(z.pid, day, { done: true, elsewhere: true }); });
+      }
+      renderBoard(b);
+    });
+  }
+
+  function renderBoard(b) {
+    const z = S.daily, box = $('dl-board');
+    if (!box) return;
+    const me = byId(z.pid) || S.me;
+    const myName = me ? me.name : '';
+    const time = ms => (ms ? Math.round(ms / 1000) + ' s' : '');
+    let html = b.broj ? `<p class="muted">Danas je igralo ${b.broj} ${plural(b.broj, 'igrač', 'igrača', 'igrača')}.</p>` : '<p class="muted">Danas još nitko nije igrao.</p>';
+    html += `<ol class="board-list">${(b.top || []).map((r, i) =>
+      `<li class="${b.ja && r.ime === myName ? 'me' : ''}"><span class="rk">${i + 1}.</span><span>${esc(r.ime)}</span><b>${r.bodovi}</b><small>${time(r.ms)}</small></li>`).join('')}</ol>`;
+    if (b.ja && b.ja.mjesto > (b.top || []).length) {
+      html += `<ol class="board-list"><li class="me"><span class="rk">${b.ja.mjesto}.</span><span>${esc(myName)}</span><b>${b.ja.bodovi}</b><small>${time(b.ja.ms)}</small></li></ol>`;
+    }
+    if (!tokens[z.pid]) html += '<p class="muted">Tvoj rezultat nije na ljestvici: profil nije prijavljen na poslužitelju (prijavi se ponovno kad je veza dostupna).</p>';
+    const mine = dailyLog(z.pid)[z.day] || {};
+    if (b.odgovori && Object.keys(b.odgovori).length) {
+      html += '<h3>Najčešći odgovori danas</h3><div class="common">' + z.d.categories.filter(k => b.odgovori[k]).map(k => {
+        const my = ((mine.cells || {})[k] || {}).canonical;
+        return `<div>${M.iconSvg(k)}${b.odgovori[k].map(o => `<span class="${o.rijec === my ? 'mine' : ''}">${esc(o.rijec)} <small>${o.broj}</small></span>`).join('')}</div>`;
+      }).join('') + '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  $('go-daily').addEventListener('click', () => openDaily());
+  $('dl-back').addEventListener('click', () => openMenu());
+  $('dl-menu').addEventListener('click', () => openMenu());
+  $('dl-go').addEventListener('click', () => startDaily());
+  $('dl-stop').addEventListener('click', () => { if (!$('dl-stop').disabled) finishDaily(true); });
+  $('dl-form').addEventListener('input', () => dailyCount());
+  $('dl-form').addEventListener('submit', e => e.preventDefault());
+  $('dl-form').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    const inputs = [...$('dl-form').querySelectorAll('input')];
+    const next = inputs[inputs.indexOf(e.target) + 1];
+    if (next) next.focus(); else if (!$('dl-stop').disabled) finishDaily(true);
+  });
+
+  // ---------- Prijedlozi za rječnik ----------
+  /** Riječi koje nema u rječniku, a igrači su ih prihvatili, idu na popis prijedloga. Vraća broj poslanih. */
+  function sendSuggestions(rec) {
+    if (!remote) return 0;
+    let n = 0;
+    for (const p of humans()) {
+      const token = tokens[p.id];
+      if (!token) continue;
+      const seen = new Set();
+      for (const r of rec.rounds || []) {
+        for (const [k, cell] of Object.entries((r.cells && r.cells[p.id]) || {})) {
+          if (!cell || cell.status !== 'unknown' || cell.verdict !== 'accepted' || !cell.text) continue;
+          const key = k + '|' + cell.text.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          n++;
+          remote.suggest(token, k, cell.text);
+        }
+      }
+    }
+    return n;
+  }
+
+  /** Pločice u izborniku: koliko pitanja čeka i najslabija kategorija. */
+  function renderTiles() {
+    const me = S.me;
+    if (!me) return;
+    const due = dueFor(me.id).length;
+    $('quiz-badge').hidden = !due;
+    $('quiz-badge').textContent = due > 99 ? '99+' : String(due);
+    $('quiz-tile-text').textContent = due ? `${due} ${plural(due, 'pitanje čeka', 'pitanja čekaju', 'pitanja čeka')} ponavljanje` : 'Pitanja iz zanimljivosti';
+    const st = ST.computeStats(me.id, store.gamesFor(me.id));
+    $('practice-tile-text').textContent = st.worstCategory && CAT[st.worstCategory]
+      ? `Najslabija kategorija: ${CAT[st.worstCategory].label}` : 'Jedna kategorija, 8 slova';
+    const d = dailyToday();
+    const today = d && dailyLog(me.id)[d.day];
+    const streak = dailyStreakNow(me.id);
+    $('go-daily').classList.toggle('hot', !(today && (today.done || today.started)));
+    $('daily-tile-text').textContent = today && today.done
+      ? `Danas: ${today.points != null ? today.points + ' ' + plural(today.points, 'bod', 'boda', 'bodova') : 'odigrano'}${streak ? ` · 🔥 ${streak}` : ''}`
+      : streak ? `🔥 ${streak} ${plural(streak, 'dan', 'dana', 'dana')} zaredom – nastavi niz` : 'Isto slovo za sve, jedan pokušaj';
+    const ach = A.compute(me.id, store.gamesFor(me.id), achExtra(me.id));
+    $('ach-tile-text').textContent = `${ach.filter(a => a.done).length} od ${ach.length} · otok ${islandOf(me.id).total} ★`;
   }
 
   // ---------- Prekid igre ----------
