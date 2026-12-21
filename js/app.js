@@ -502,7 +502,7 @@
     if (added) {
       checkAchievements(p, { silent: true });
       toast(`Statistika za ${p.name} je učitana s poslužitelja (${added} ${plural(added, 'igra', 'igre', 'igara')}).`);
-      if (!$('s-menu').hidden && S.me && S.me.id === p.id) renderMenuStats();
+      if (!$('s-menu').hidden && S.me && S.me.id === p.id) { renderMenuStats(); renderTiles(); }
       if (!$('s-stats').hidden && S.statsFor === p.id) renderStats();
     }
     const onServer = new Set(r.igre.map(g => g && g.id));
@@ -2655,6 +2655,15 @@
     store.setPref('daily.' + pid, log);
   }
 
+  /** Dani slova dana odigrani na drugim uređajima ulaze u niz (današnji dan rješava se posebno). */
+  function mergeServerDays(pid, days, skip) {
+    if (!Array.isArray(days)) return;
+    const log = dailyLog(pid);
+    days.forEach(day => {
+      if (typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && day !== skip && !log[day]) saveDaily(pid, day, { done: true, elsewhere: true });
+    });
+  }
+
   function openDaily() {
     const me = S.me;
     if (!me) return openLogin(0);
@@ -2684,7 +2693,13 @@
     const token = tokens[me.id];
     if (remote && token) {
       remote.dailyBoard(d.day, token).then(b => {
-        if (!b || !b.ja || !S.daily || S.daily.day !== d.day) return;
+        if (!b || !S.daily || S.daily.day !== d.day) return;
+        mergeServerDays(me.id, b.dani, d.day);
+        if (!$('s-daily').hidden && !$('dl-intro').hidden) {
+          const n = dailyStreakNow(me.id);
+          if (n) $('dl-streak').textContent = `🔥 Niz: ${n} ${plural(n, 'dan', 'dana', 'dana')} zaredom. Igraj danas da ga nastaviš.`;
+        }
+        if (!b.ja) return;
         const local = dailyLog(me.id)[d.day];
         if (local && (local.done || local.started)) return;
         saveDaily(me.id, d.day, { done: true, points: b.ja.bodovi, ms: b.ja.ms, cells: {}, elsewhere: true });
@@ -2826,11 +2841,7 @@
         $('dl-board').innerHTML = '<p class="muted">Ljestvica se trenutno ne može učitati.</p>';
         return;
       }
-      if (Array.isArray(b.dani)) {
-        // Dani odigrani na drugim uređajima ulaze u niz.
-        const log = dailyLog(z.pid);
-        b.dani.forEach(day => { if (!log[day]) saveDaily(z.pid, day, { done: true, elsewhere: true }); });
-      }
+      mergeServerDays(z.pid, b.dani, null);
       renderBoard(b);
     });
   }
