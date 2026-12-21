@@ -66,7 +66,16 @@ p { margin: 0 0 .8em; }
   background: var(--stop); color: #fff; font: 900 12px/1 var(--ui);
   clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
 }
-.who { display: flex; gap: 6px; flex-wrap: wrap; }
+.who { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; justify-content: flex-end; }
+.tools { display: flex; gap: 6px; }
+.tool { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 8px; border-radius: 12px; border: 2px solid rgb(255 255 255 / .35); background: rgb(255 255 255 / .1); color: #fff; font: 900 16px var(--ui); cursor: pointer; }
+.tool.wide { font-size: 14px; padding: 0 12px; background: var(--yellow); color: #1b2140; border-color: var(--yellow); }
+.tool svg { width: 22px; height: 22px; }
+.tool .off, .tool[aria-pressed=false] .on { display: none; }
+.tool[aria-pressed=false] .off { display: inline; }
+.tool#tool-sound[aria-pressed=false] { opacity: .7; }
+#tool-text[aria-pressed=true] { background: #fff; color: var(--navy); }
+:root[data-text=large] main, :root[data-text=large] .toast { zoom: 1.15; }
 .who span { display: flex; align-items: center; gap: 6px; background: rgb(255 255 255 / .12); border-radius: 99px; padding: 3px 12px 3px 4px; font-size: 14px; font-weight: 800; }
 .who i { width: 20px; height: 20px; border-radius: 50%; background: var(--pc); border: 2px solid #fff; flex: none; }
 .who em { font-style: normal; max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -277,9 +286,21 @@ legend { font: 800 18px var(--display); padding: 0; margin-bottom: 6px; }
 .answers.many .marks { display: grid; grid-template-columns: repeat(3, auto); gap: 4px; }
 .answers.many .mk { width: 21px; height: 21px; border-width: 2px; font-size: 11px; }
 .answers.many .mk.on { box-shadow: 0 0 0 2px var(--pc); }
-.mk { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2.5px solid var(--pc); background: var(--card); color: #fff; font: 900 15px var(--ui); font-style: normal; }
-.mk.on { background: var(--found); border-color: var(--found); box-shadow: 0 0 0 2.5px var(--pc); animation: pop .45s ease-out; }
-.mk.on::after { content: '✓'; }
+.mk { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2.5px solid var(--pc); background: var(--card); color: var(--pc); font: 900 13px var(--ui); font-style: normal; }
+.mk.on { background: var(--found); border-color: var(--found); box-shadow: 0 0 0 2.5px var(--pc); animation: pop .45s ease-out; font-size: 0; }
+.mk.on::after { content: '✓'; color: #fff; font-size: 15px; }
+.answers.many .mk.on::after { font-size: 11px; }
+/* Traka s kvačicama na vrhu (mobitel, kad karta ode s ekrana) */
+.strip { display: none; grid-column: 1 / -1; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-top: -4px; }
+.strip::-webkit-scrollbar { display: none; }
+@media (max-width: 899px) { .hud.map-off .strip { display: flex; } }
+.st { display: flex; align-items: center; gap: 3px; flex: none; background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 2px 6px 2px 2px; }
+.st.mine { border-color: var(--found); }
+.st .ic { width: 22px; height: 22px; }
+.sd { display: grid; grid-auto-flow: column; grid-template-rows: 8px; gap: 3px; }
+.sd.two { grid-template-rows: repeat(2, 8px); gap: 2px; }
+.sd i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--pc); opacity: .55; }
+.sd i.on { background: var(--pc); opacity: 1; animation: pop .45s ease-out; }
 
 .stop-bar {
   position: sticky; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 14px; margin: 18px -16px -72px; padding: 10px 16px 12px;
@@ -298,6 +319,9 @@ legend { font: 800 18px var(--display); padding: 0; margin-bottom: 6px; }
 
 /* Usporedba */
 .review-top { display: grid; gap: 18px; margin: 10px 0 6px; }
+.review.reveal .rv { animation: rvIn .4s ease-out backwards; animation-delay: calc(var(--i) * 220ms); }
+.review.reveal .rv .pts { animation: pop .45s ease-out backwards; animation-delay: calc(var(--i) * 220ms + 200ms); }
+@keyframes rvIn { from { opacity: 0; transform: translateY(14px); } }
 @media (min-width: 900px) { .review-top { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: start; } }
 .review { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; margin: 18px 0; }
 .rv { background: var(--card); border: 2.5px solid var(--edge); border-radius: 18px; padding: 10px 14px; box-shadow: 0 4px 0 var(--edge); }

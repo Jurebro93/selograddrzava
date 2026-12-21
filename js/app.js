@@ -16,6 +16,7 @@
   const LABELS = Object.fromEntries(R.CATEGORIES.map(c => [c.key, c.label.replace(' (marka)', '')]));
   const DEFAULT_CATS = R.CATEGORIES.filter(c => c.default).map(c => c.key);
   const MAX_PLAYERS = 6;
+  const TIME_OPTIONS = [[30, 'Munja 30 s'], [60, '60 s'], [90, '90 s'], [120, '2 min'], [180, '3 min']];
   const COLORS = ['#2f6bff', '#ff6a3d', '#9b5de5', '#e83f8c', '#0f9fb5', '#8a5a2b'];
   const BOT_NAMES = ['Olovka', 'Gumica', 'Šiljilo', 'Spajalica', 'Bilježnica'];
   const ALPHABET = ['A', 'B', 'C', 'Č', 'Ć', 'D', 'Dž', 'Đ', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'Lj',
@@ -28,6 +29,47 @@
   const store = K.createStore(backend);
 
   const saved = store.getPref('settings', {}) || {};
+
+  // Zvuk i vibracija (jedan prekidač) te veća slova; izbor se pamti na uređaju.
+  const Z = window.Zvuk ? window.Zvuk.create(window, store.getPref('sound', true) !== false) : null;
+  const sfx = name => { if (Z) Z.play(name); };
+  function applyTools() {
+    const on = Z ? Z.isOn() : false;
+    $('tool-sound').setAttribute('aria-pressed', String(on));
+    $('tool-sound').hidden = !Z;
+    $('tool-sound').title = on ? 'Zvuk i vibracija: uključeno' : 'Zvuk i vibracija: isključeno';
+    const large = store.getPref('textLarge', false) === true;
+    document.documentElement.dataset.text = large ? 'large' : '';
+    $('tool-text').setAttribute('aria-pressed', String(large));
+  }
+  $('tool-sound').addEventListener('click', () => {
+    Z.setOn(!Z.isOn());
+    store.setPref('sound', Z.isOn());
+    applyTools();
+    sfx('found');
+  });
+  $('tool-text').addEventListener('click', () => {
+    store.setPref('textLarge', store.getPref('textLarge', false) !== true);
+    applyTools();
+  });
+  applyTools();
+
+  // Instalacija na početni zaslon i igra bez mreže (ne unutar Claudea).
+  if ('serviceWorker' in navigator && !window.claude && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    installEvt = e;
+    $('tool-install').hidden = false;
+  });
+  $('tool-install').addEventListener('click', () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    Promise.resolve(installEvt.userChoice).catch(() => null).then(() => { installEvt = null; $('tool-install').hidden = true; });
+  });
+  window.addEventListener('appinstalled', () => { $('tool-install').hidden = true; });
   const S = {
     // Igrači u igri: [{ id, key, name, bot, level }]; prvi je onaj tko je prijavljen (domaćin).
     players: [],
@@ -37,7 +79,7 @@
     settings: {
       categories: (Array.isArray(saved.categories) ? saved.categories : DEFAULT_CATS).filter(k => CAT[k]),
       rounds: [3, 5, 7, 10].includes(saved.rounds) ? saved.rounds : 5,
-      roundTime: [60, 90, 120, 180].includes(saved.roundTime) ? saved.roundTime : 90,
+      roundTime: [30, 60, 90, 120, 180].includes(saved.roundTime) ? saved.roundTime : 90,
       hard: !!saved.hard,
       botLevel: B.LEVELS[saved.botLevel] ? saved.botLevel : 'srednje'
     },
@@ -92,6 +134,7 @@
   }
 
   let toastTimer = null;
+  $('toast').addEventListener('click', () => { $('toast').hidden = true; });
   function toast(text, ms) {
     const t = $('toast');
     t.textContent = text;
@@ -579,7 +622,7 @@
   function openSetup() {
     if (!S.players[0]) return openLogin(0);
     seg('round-count', [[3, '3'], [5, '5'], [7, '7'], [10, '10']], S.settings.rounds, v => { S.settings.rounds = +v; });
-    seg('round-time', [[60, '60 s'], [90, '90 s'], [120, '2 min'], [180, '3 min']], S.settings.roundTime, v => { S.settings.roundTime = +v; });
+    seg('round-time', TIME_OPTIONS, S.settings.roundTime, v => { S.settings.roundTime = +v; });
     $('hard-letters').checked = S.settings.hard;
     show('s-setup');
     renderSetup();
@@ -723,12 +766,17 @@
       `<input id="in-${k}" data-k="${k}" maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" ` +
       `enterkeyhint="${i === rec.categories.length - 1 ? 'done' : 'next'}" disabled>` +
       `<span class="marks">${S.players.map((p, pi) =>
-        `<i class="mk" data-p="${esc(p.id)}" style="--pc:${COLORS[pi]}" title="${esc(p.name)}"></i>`).join('')}</span></div>`).join('');
+        `<i class="mk" data-p="${esc(p.id)}" style="--pc:${COLORS[pi]}" title="${esc(p.name)}">${esc(initial(p.name))}</i>`).join('')}</span></div>`).join('');
+    // Na mobitelu, kad karta ode s ekrana, kvačice svih igrača ostaju u traci na vrhu.
+    $('hud-strip').innerHTML = rec.categories.map(k =>
+      `<span class="st" data-k="${k}" title="${esc(CAT[k].label)}">${M.iconSvg(k)}<span class="sd${S.players.length > 3 ? ' two' : ''}">` +
+      S.players.map((p, pi) => `<i data-p="${esc(p.id)}" style="--pc:${COLORS[pi]}"></i>`).join('') + '</span></span>').join('');
     $('stop-btn').disabled = true;
     $('stop-hint').textContent = 'STOP smiješ viknuti tek kad popuniš sva polja.';
     c.turnLimit = c.turnLimit || c.limitMs;
     setTimer(1, c.turnLimit);
     $('quit-round').textContent = c.online ? 'Izađi iz sobe' : 'Prekini igru';
+    $('toast').hidden = true;   // obavijest ne smije prekriti polja
     show('s-round');
     S.map = M.create($('round-map'), { categories: rec.categories, labels: LABELS, players: mapPlayers() });
   }
@@ -749,6 +797,12 @@
     }).join('');
   }
 
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => {
+      for (const e of es) document.querySelector('#s-round .hud').classList.toggle('map-off', !e.isIntersecting);
+    }, { rootMargin: '-150px 0px 0px 0px', threshold: 0.2 }).observe($('round-map'));
+  }
+
   function setFeed(text, fresh) {
     const f = $('feed');
     f.textContent = text;
@@ -767,6 +821,12 @@
     }
     const mk = document.querySelector(`.ans[data-k="${cat}"] .mk[data-p="${sel(pid)}"]`);
     if (mk) mk.classList.toggle('on', on);
+    const dot = document.querySelector(`#hud-strip .st[data-k="${cat}"] i[data-p="${sel(pid)}"]`);
+    if (dot) dot.classList.toggle('on', on);
+    if (S.players[c.active] && S.players[c.active].id === pid) {
+      const chip = document.querySelector(`#hud-strip .st[data-k="${cat}"]`);
+      if (chip) chip.classList.toggle('mine', on);
+    }
     const pp = document.querySelector(`.pp[data-p="${sel(pid)}"]`);
     if (pp) {
       pp.querySelector('.cnt').textContent = `${Object.keys(c.found[pid]).length}/${S.game.record.categories.length}`;
@@ -774,6 +834,7 @@
       void pp.offsetWidth;
       pp.classList.add('bump');
     }
+    if (on) sfx(label ? 'other' : 'found');
     if (on && label) {
       setFeed(`${label}: ${CAT[cat].label} ✓`, true);
       if (S.map) S.map.bubble(cat, `${label} ✓`, colorOf(pid));
@@ -783,12 +844,13 @@
   function revealLetter(letter, done) {
     const el = $('letter'), card = el.parentElement;
     card.classList.remove('pop');
-    if (reduceMotion) { el.textContent = letter; done(); return; }
+    if (reduceMotion) { el.textContent = letter; sfx('letter'); done(); return; }
     const pool = S.game.pool;
     let n = 0;
     card.classList.add('spin');
     S.spin = setInterval(() => {
       el.textContent = pool[Math.floor(Math.random() * pool.length)];
+      if (n % 2 === 0) sfx('reveal');
       if (++n < 14) return;
       clearInterval(S.spin);
       S.spin = null;
@@ -796,6 +858,7 @@
       card.classList.remove('spin');
       void card.offsetWidth;
       card.classList.add('pop');
+      sfx('letter');
       done();
     }, 65);
   }
@@ -829,6 +892,8 @@
     const el = performance.now() - c.t0;
     const left = Math.max(0, c.turnLimit - el);
     setTimer(left / c.turnLimit, left);
+    const sec = Math.ceil(left / 1000);
+    if (left > 0 && sec <= 10 && sec !== c.lastTick) { c.lastTick = sec; sfx('tick'); }
     for (const ev of c.events) {
       if (ev.done || ev.atMs > el) continue;
       ev.done = true;
@@ -935,6 +1000,7 @@
   }
 
   function flash(sign, text, next) {
+    sfx('stop');
     const o = $('overlay'), oct = o.querySelector('.octa');
     oct.textContent = sign;
     oct.style.fontSize = sign.length > 5 ? '30px' : '';
@@ -984,8 +1050,11 @@
     const st = online && S.net ? S.net.st : null;
     c.totals = P.scoreRound(c.cells, ids, rec.categories);
     let pending = 0, askable = 0;
+    // Prvi prikaz runde: odgovori se otkrivaju kategoriju po kategoriju, kao kad se čita naglas.
+    const reveal = !c.revealed && !reduceMotion;
+    c.revealed = true;
 
-    $('review-list').innerHTML = rec.categories.map((k, ci) => `<div class="rv"><h3>${M.iconSvg(k)}${esc(CAT[k].label)}</h3>${S.players.map((p, pi) => {
+    $('review-list').innerHTML = rec.categories.map((k, ci) => `<div class="rv" style="--i:${ci}"><h3>${M.iconSvg(k)}${esc(CAT[k].label)}</h3>${S.players.map((p, pi) => {
       const cell = c.cells[p.id][k];
       let tag, bad = false, extra = '';
       if (cell.status === 'unknown' && online) {
@@ -1034,6 +1103,13 @@
         `<span class="rv-ans${cell.text ? '' : ' none'}">${esc(cell.text || '—')}</span>` +
         `<span class="rv-tag${bad ? ' bad' : ''}">${esc(tag)}</span>${extra}</div>`;
     }).join('')}</div>`).join('');
+
+    const list = $('review-list');
+    list.classList.toggle('reveal', reveal);
+    if (reveal) {
+      (S.revealT || []).forEach(clearTimeout);
+      S.revealT = rec.categories.map((k, ci) => setTimeout(() => { if (!$('s-review').hidden) sfx('point'); }, 200 + ci * 220));
+    }
 
     $('review-total').innerHTML = S.players.map((p, i) =>
       `<div style="--pc:${COLORS[i]}"><span class="nm">${esc(p.name)}<br><span class="muted">ukupno ${rec.totals[p.id] + c.totals[p.id]}</span></span>` +
@@ -1195,6 +1271,7 @@
     const ranked = ranking(rec);
     const top = ranked.filter(r => r.place === 1);
     rec.winner = top.length === 1 ? top[0].p.id : null;
+    sfx(top.some(r => !r.p.bot && !r.p.net) ? 'win' : 'done');
     // Naučene riječi: točno napisane nakon što ih je igra prije pokazala tom igraču.
     rec.learned = {};
     const learnedNames = [];
@@ -1799,7 +1876,7 @@
     const nc = st.categories.length;
     $('on-cat-count').textContent = `(${nc} ${plural(nc, 'odabrana', 'odabrane', 'odabranih')})`;
     seg('on-rounds', [[3, '3'], [5, '5'], [7, '7'], [10, '10']], st.rounds, v => { st.rounds = +v; hostConfigure('on-rounds', v); });
-    seg('on-time', [[60, '60 s'], [90, '90 s'], [120, '2 min'], [180, '3 min']], st.roundTime, v => { st.roundTime = +v; hostConfigure('on-time', v); });
+    seg('on-time', TIME_OPTIONS, st.roundTime, v => { st.roundTime = +v; hostConfigure('on-time', v); });
     $('on-hard').checked = st.hard;
   }
 

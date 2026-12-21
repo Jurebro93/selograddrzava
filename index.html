@@ -9,11 +9,22 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Caveat:wght@700&family=Nunito:wght@400;600;700;800;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#142057">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 </head>
 <body>
 <header class="bar">
   <div class="brand"><span class="octa">STOP!</span><span class="brand-t"><b>STOP!</b><small>Grad · Država · Selo</small></span></div>
   <div id="who" class="who"></div>
+  <div class="tools">
+    <button type="button" id="tool-install" class="tool wide" hidden>Instaliraj</button>
+    <button type="button" id="tool-text" class="tool" aria-pressed="false" title="Veća slova" aria-label="Veća slova">Aa</button>
+    <button type="button" id="tool-sound" class="tool" aria-pressed="true" title="Zvuk i vibracija" aria-label="Zvuk i vibracija">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="off" d="M16.5 9.5l5 5m0-5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
 </header>
 
 <main>
@@ -269,6 +280,7 @@
         <p class="hud-line"><b id="timer-text"></b><span id="feed" aria-live="polite"></span></p>
       </div>
       <div id="hud-players" class="hud-players"></div>
+      <div id="hud-strip" class="strip" aria-hidden="true"></div>
     </div>
     <div class="board">
       <div id="round-map" class="board-map"></div>
@@ -373,7 +385,8 @@
       <ul>
         <li>Igra <b>2 do 6 igrača</b>: ljudi koji igraju na ovom uređaju i računala, ili u <b>online sobi</b> svatko na svom mobitelu. Svaka osoba igra pod svojim profilom (korisničko ime i PIN), pa se njezini rezultati spremaju u statistiku.</li>
         <li>Na javnoj stranici igre profil se sprema na poslužitelju: s istim imenom i PIN-om prijaviš se na bilo kojem uređaju (<b>Već imam profil</b>) i dobiješ svoju statistiku. Nakon 5 pogrešnih PIN-ova profil se zaključava na neko vrijeme, a svako novo zaključavanje traje dulje.</li>
-        <li>Prije igre birate <b>kategorije</b> (najmanje 3), <b>broj rundi</b> (3, 5, 7 ili 10) i <b>vrijeme po rundi</b> (od 60 sekundi do 3 minute).</li>
+        <li>Prije igre birate <b>kategorije</b> (najmanje 3), <b>broj rundi</b> (3, 5, 7 ili 10) i <b>vrijeme po rundi</b>: od brze <b>Munje</b> (30 sekundi) do 3 minute.</li>
+        <li>Igra se može <b>instalirati</b> na početni zaslon i igrati bez mreže: na Androidu i računalu gumbom „Instaliraj” u zaglavlju, a na iPhoneu u Safariju preko Dijeli → Dodaj na početni zaslon. U zaglavlju su i prekidač za <b>zvuk i vibraciju</b> te <b>Aa</b> za veća slova.</li>
         <li>Izvlače se slova hrvatske abecede. <b>Teška slova</b> Ć, Dž, Đ, Lj i Nj uključuju se po želji. Q, W, X i Y nisu u hrvatskoj abecedi, pa se ne izvlače.</li>
       </ul>
     </section>
@@ -514,6 +527,7 @@
 <script src="js/korisnici.js"></script>
 <script src="js/config.js"></script>
 <script src="js/racun.js"></script>
+<script src="js/zvuk.js"></script>
 <script src="js/statistika.js"></script>
 <script src="js/racunalo.js"></script>
 <script src="js/karta.js"></script>
