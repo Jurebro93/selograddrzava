@@ -630,3 +630,31 @@ legend { font: 800 18px var(--display); padding: 0; margin-bottom: 6px; }
 #dl-result .fact-list .ic { width: 22px; height: 22px; vertical-align: -5px; margin-right: 4px; }
 #dl-result h2 { margin-top: 18px; }
 #dl-result h3 { font-size: 17px; margin: 14px 0 4px; }
+
+/* Moj atlas */
+.atlas-views { flex-wrap: wrap; }
+.atlas-map { margin: 10px 0; border: 2.5px solid var(--edge); border-radius: 18px; overflow: hidden; box-shadow: 0 4px 0 var(--edge); background: light-dark(#bfe3f7, #16304a); min-height: 120px; }
+.world { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; touch-action: manipulation; }
+.w-sea { fill: light-dark(#bfe3f7, #16304a); }
+.w-o { fill: light-dark(#e6e1d3, #2c3247); stroke: light-dark(#fff, #16304a); stroke-width: .5; vector-effect: non-scaling-stroke; }
+.w-c { fill: light-dark(#ebe7da, #3b4157); stroke: light-dark(#fff, #16304a); stroke-width: .7; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .2s; }
+.w-c:hover { fill: light-dark(#d9d3c0, #4c5370); }
+.w-c.on { fill: #3fb67a; }
+.w-c.on:hover { fill: #2f9e66; }
+.w-c.sel { stroke: light-dark(#1b2140, #fff); stroke-width: 2.5; fill: #ffd23f; }
+.w-c.on.sel { fill: #2a8d5b; }
+.w-dot { cursor: pointer; }
+.w-dot .hit { fill: transparent; }
+.w-dot .d { fill: #fff; stroke: #8a8572; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.w-dot.on .d { fill: #3fb67a; stroke: #1b2140; }
+.w-dot.sel .d { fill: #ffd23f; stroke: #1b2140; stroke-width: 2.5; }
+.atlas-info .fact-card { margin: 0 0 10px; background: var(--card); border: 2.5px solid var(--line); border-left: 6px solid var(--yellow); border-radius: 14px; padding: 8px 12px; }
+.atlas-info .fact-card.on { border-left-color: var(--found); }
+.atlas-info b { font: 800 22px var(--display); display: block; }
+.atlas-info small { color: var(--muted); font-weight: 700; }
+.atlas-info p { margin: 6px 0 0; }
+.atlas-conts { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); margin: 10px 0; }
+.atlas-conts .ac { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; text-align: left; font: 800 15px var(--ui); color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px; cursor: pointer; }
+.atlas-conts .meter { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+.atlas-conts .meter i { display: block; height: 100%; background: var(--found); }
+#atlas-todo .wchip { cursor: pointer; font: inherit; }

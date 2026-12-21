@@ -2804,6 +2804,126 @@
     return n;
   }
 
+  // ---------- Moj atlas ----------
+  const AT = window.Atlas;
+  const ATLAS_VIEWS = [['svijet', 'Svijet'], ['E', 'Europa'], ['A', 'Azija'], ['F', 'Afrika'], ['S', 'Sj. Amerika'], ['J', 'J. Amerika'], ['O', 'Oceanija']];
+  // Drugi nazivi koji na karti boje istu državu (Engleska → Ujedinjeno Kraljevstvo).
+  const ATLAS_SAME = { amerika: 'sjedinjeneamerickedrzave', engleska: 'ujedinjenokraljevstvo', skotska: 'ujedinjenokraljevstvo', wales: 'ujedinjenokraljevstvo' };
+  let worldP = null;
+  function loadWorld() {
+    if (window.Svijet) return Promise.resolve(window.Svijet);
+    if (!worldP) {
+      worldP = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'js/svijet.js';
+        s.onload = () => (window.Svijet ? resolve(window.Svijet) : reject(new Error('karta')));
+        s.onerror = () => { worldP = null; s.remove(); reject(new Error('karta')); };
+        document.head.appendChild(s);
+      });
+    }
+    return worldP;
+  }
+  const groupOf = w => {
+    const e = (index.drzava || new Map()).get(P.normalize(w));
+    const g = e ? e.group : P.normalize(w);
+    return ATLAS_SAME[g] || g;
+  };
+  /** Sve točno napisane države igrača: iz igara i iz slova dana. */
+  function countryWords(pid) {
+    const words = [];
+    for (const g of store.gamesFor(pid)) {
+      for (const r of g.rounds || []) {
+        const c = r.cells && r.cells[pid] && r.cells[pid].drzava;
+        if (c && (c.status === 'valid' || (c.status === 'unknown' && c.verdict === 'accepted'))) words.push(c.canonical || c.text);
+      }
+    }
+    for (const d of Object.values(dailyLog(pid))) {
+      const c = d && d.cells && d.cells.drzava;
+      if (c && c.status === 'valid') words.push(c.canonical || c.text);
+    }
+    return words;
+  }
+  /** Broj različitih država iz rječnika (bez učitavanja karte), za pločicu u izborniku. */
+  function countryCount(pid) {
+    return new Set(countryWords(pid).filter(w => (index.drzava || new Map()).has(P.normalize(w))).map(groupOf)).size;
+  }
+
+  function openAtlas() {
+    const me = S.me;
+    if (!me) return openLogin(0);
+    $('atlas-title').textContent = `Atlas: ${me.name}`;
+    $('atlas-lead').textContent = 'Učitavam kartu…';
+    $('atlas-map').innerHTML = '';
+    $('atlas-info').innerHTML = '';
+    $('atlas-conts').innerHTML = '';
+    $('atlas-todo').innerHTML = '';
+    show('s-atlas');
+    loadWorld().then(world => {
+      if ($('s-atlas').hidden) return;
+      const codes = AT.codeIndex(world, w => ATLAS_SAME[P.normalize(w)] || P.normalize(w));
+      const done = AT.written(countryWords(me.id), groupOf, codes);
+      const byCode = Object.fromEntries(world.COUNTRIES.map(c => [c.code, c]));
+      S.atlas = { world, done, byCode, view: S.atlas && S.atlas.view || 'svijet', pid: me.id };
+      const pr = AT.progress(world, done);
+      $('atlas-lead').textContent = pr.done
+        ? `Na karti je ${pr.done} od ${pr.total} ${plural(pr.total, 'države', 'država', 'država')}. Svaka država koju točno napišeš u igri ili u slovu dana oboji se zeleno.`
+        : `Karta je još siva. Svaka država koju točno napišeš u igri ili u slovu dana oboji se zeleno – ima ih ${pr.total}.`;
+      S.atlas.map = AT.render($('atlas-map'), world, { done, view: S.atlas.view, onPick: code => atlasInfo(code) });
+      seg('atlas-views', ATLAS_VIEWS, S.atlas.view, v => { S.atlas.view = v; S.atlas.map.setView(v === 'svijet' ? null : v); atlasTodo(); });
+      $('atlas-conts').innerHTML = Object.entries(world.CONTINENTS).map(([k, label]) => {
+        const b = pr.by[k];
+        return `<button type="button" class="ac" data-v="${k}"><span>${esc(label)}</span><b>${b.done}/${b.total}</b>` +
+          `<span class="meter"><i style="width:${Math.round(b.done / b.total * 100)}%"></i></span></button>`;
+      }).join('');
+      atlasTodo();
+    }).catch(() => {
+      $('atlas-lead').textContent = 'Karta se nije učitala. Provjeri vezu i pokušaj ponovno.';
+    });
+  }
+
+  /** Neotkrivene države u trenutnom pogledu: do 12 nasumičnih, prednost onima sa zanimljivošću. */
+  function atlasTodo() {
+    const a = S.atlas;
+    const pool = a.world.COUNTRIES.filter(c => !a.done[c.code] && (a.view === 'svijet' || c.cont === a.view));
+    const withFact = U.shuffle(pool.filter(c => factText('drzava', c.name)));
+    const rest = U.shuffle(pool.filter(c => !factText('drzava', c.name)));
+    const pick = withFact.concat(rest).slice(0, 12).sort((x, y) => x.name.localeCompare(y.name, 'hr'));
+    $('atlas-todo-h').textContent = pool.length ? `Još neotkrivene (${pool.length})` : 'Sve države ovdje su otkrivene!';
+    $('atlas-todo-lead').hidden = !pool.length;
+    $('atlas-todo').innerHTML = pick.map(c => `<button type="button" class="wchip" data-c="${c.code}">${esc(c.name)}</button>`).join('');
+  }
+
+  function atlasInfo(code) {
+    const a = S.atlas, c = a.byCode[code];
+    if (!c) return;
+    const n = a.done[code] || 0;
+    const fact = factText('drzava', c.name);
+    if (fact) markSeen([a.pid], ['drzava|' + c.name]);
+    $('atlas-info').innerHTML = `<div class="fact-card${n ? ' on' : ''}"><b>${esc(c.name)}</b>` +
+      `<small>${esc(a.world.CONTINENTS[c.cont])} · ${n ? `napisano ${n}×` : `još nije napisano – počinje slovom ${esc(P.firstLetter(c.name))}`}</small>` +
+      (fact ? `<p>${esc(fact)}</p>` : '') + '</div>';
+    sfx(n ? 'found' : 'reveal');
+  }
+
+  $('go-atlas').addEventListener('click', () => openAtlas());
+  $('atlas-back').addEventListener('click', () => openMenu());
+  $('atlas-todo').addEventListener('click', e => {
+    const b = e.target.closest('[data-c]');
+    if (!b || !S.atlas) return;
+    S.atlas.map.select(b.dataset.c);
+    atlasInfo(b.dataset.c);
+    $('atlas-map').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+  });
+  $('atlas-conts').addEventListener('click', e => {
+    const b = e.target.closest('[data-v]');
+    if (!b || !S.atlas) return;
+    S.atlas.view = b.dataset.v;
+    S.atlas.map.setView(b.dataset.v);
+    $('atlas-views').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === b.dataset.v)));
+    atlasTodo();
+    $('atlas-map').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+  });
+
   /** Pločice u izborniku: koliko pitanja čeka i najslabija kategorija. */
   function renderTiles() {
     const me = S.me;
@@ -2823,6 +2943,8 @@
       ? `Danas: ${today.points != null ? today.points + ' ' + plural(today.points, 'bod', 'boda', 'bodova') : 'odigrano'}${streak ? ` · 🔥 ${streak}` : ''}`
       : streak ? `🔥 ${streak} ${plural(streak, 'dan', 'dana', 'dana')} zaredom – nastavi niz` : 'Isto slovo za sve, jedan pokušaj';
     const ach = A.compute(me.id, store.gamesFor(me.id), achExtra(me.id));
+    const nc = countryCount(me.id);
+    $('atlas-tile-text').textContent = nc ? `${nc} ${plural(nc, 'država', 'države', 'država')} na karti svijeta` : 'Tvoje države na karti svijeta';
     $('ach-tile-text').textContent = `${ach.filter(a => a.done).length} od ${ach.length} · otok ${islandOf(me.id).total} ★`;
   }
 
