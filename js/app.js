@@ -227,8 +227,8 @@
   function storageNote() {
     if (remote) {
       return store.isPersistent()
-        ? 'Profil i statistika spremaju se na poslužitelju: prijavi se svojim imenom i PIN-om na bilo kojem uređaju. Ovaj preglednik pamti popis igrača da ne moraš upisivati ime.'
-        : 'Profil i statistika spremaju se na poslužitelju. Ovaj preglednik ne pamti popis igrača, pa se prijavi imenom i PIN-om.';
+        ? 'Profil i statistika spremaju se na poslužitelju: prijavi se svojim imenom i PIN‑om na bilo kojem uređaju. Ovaj preglednik pamti popis igrača da ne moraš upisivati ime.'
+        : 'Profil i statistika spremaju se na poslužitelju. Ovaj preglednik ne pamti popis igrača, pa se prijavi imenom i PIN‑om.';
     }
     if (!store.isPersistent()) return 'Pohrana preglednika nije dostupna: profili i statistika vrijede samo dok je stranica otvorena.';
     return window.claude
@@ -259,9 +259,9 @@
     const hasRecent = S.recent.length > 0;
     $('login-lead').textContent = hasRecent
       ? 'Svaki igrač ima svoju kućicu na otoku. Dodirni svoju i potvrdi da si to ti.'
-      : 'Novi igrač dobiva svoju kućicu na otoku, a igra pamti sve rezultate. Imaš li već profil, prijavi se imenom i PIN-om.';
+      : 'Novi igrač dobiva svoju kućicu na otoku, a igra pamti sve rezultate. Imaš li već profil, prijavi se imenom i PIN‑om.';
     $('recent-list').innerHTML = S.recent.map(u =>
-      `<button type="button" class="chip" data-key="${esc(u.key)}"><span class="avatar">${esc(initial(u.name))}</span>` +
+      `<button type="button" class="chip" data-key="${esc(u.key)}"><span class="avatar" style="background:${M.homeColor ? M.homeColor(u.key) : ''};color:#fff">${esc(initial(u.name))}</span>` +
       `<span>${esc(u.name)}<br><small>${esc(ago(u.lastLoginAt))}</small></span></button>`).join('');
     $('login-back').hidden = !adding;
     $('reg-name').value = '';
@@ -362,7 +362,7 @@
     return { user };
   }
 
-  /** Prijava imenom i PIN-om: poslužitelj odlučuje, a bez njega profil iz ovog preglednika. */
+  /** Prijava imenom i PIN‑om: poslužitelj odlučuje, a bez njega profil iz ovog preglednika. */
   async function signIn(name, pin) {
     const key = K.userKey(name);
     if (!remote || store.getPref('localOnly.' + key, false)) return localLogin(name, pin);
@@ -449,7 +449,7 @@
     const err = K.validateUsername(name) || K.validatePin(pin);
     if (err) { say('reg-msg', err); return; }
     if (store.getUser(name)) {
-      say('reg-msg', 'To ime već postoji na ovom uređaju. Ako je tvoje, prijavi se svojim PIN-om.');
+      say('reg-msg', 'To ime već postoji na ovom uređaju. Ako je tvoje, prijavi se svojim PIN‑om.');
       $('pin-name').value = name;
       return;
     }
@@ -858,12 +858,13 @@
     if (reduceMotion) { el.textContent = letter; sfx('letter'); done(); return; }
     const pool = S.game.pool;
     let n = 0;
+    const steps = 15;
     card.classList.add('spin');
-    S.spin = setInterval(() => {
+    // Slova se vrte sve sporije (kao bubanj koji staje), pa se zaustave na izvučenom.
+    const tick = () => {
       el.textContent = pool[Math.floor(Math.random() * pool.length)];
       if (n % 2 === 0) sfx('reveal');
-      if (++n < 14) return;
-      clearInterval(S.spin);
+      if (++n < steps) { S.spin = setTimeout(tick, 40 + 190 * Math.pow(n / steps, 2.2)); return; }
       S.spin = null;
       el.textContent = letter;
       card.classList.remove('spin');
@@ -871,7 +872,8 @@
       card.classList.add('pop');
       sfx('letter');
       done();
-    }, 65);
+    };
+    S.spin = setTimeout(tick, 40);
   }
 
   // ---------- Vođena prva igra: kratki savjeti prije prve runde, sat kreće tek poslije ----------
@@ -881,7 +883,7 @@
     const steps = [
       ['letter-card', `Ovo je slovo runde: ${letter}. Svaka riječ mora počinjati njime.`],
       ['answer-form', 'Upiši po jednu riječ u svaku kategoriju. Kad je riječ u rječniku, uz polje se upali kvačica – ostali je vide, ali ne i samu riječ.'],
-      ['hint-btn', 'Zapneš li, „💡 Šapni mi” daje trag za jedno polje. To polje onda vrijedi najviše 5 bodova.'],
+      ['hint-btn', 'Zapneš li, gumb „Šapni mi” daje trag za jedno polje. To polje onda vrijedi najviše 5 bodova.'],
       ['stop-btn', 'Kad popuniš sva polja, vikni STOP! Bodovi: 15 kad nitko drugi u toj kategoriji nema točnu riječ, 10 za riječ koju nitko drugi nema, 5 kad je netko napisao isto.']
     ];
     let i = 0;
@@ -1052,9 +1054,13 @@
 
   function flash(sign, text, next) {
     sfx('stop');
-    const o = $('overlay'), oct = o.querySelector('.octa');
-    oct.textContent = sign;
-    oct.style.fontSize = sign.length > 5 ? '30px' : '';
+    const o = $('overlay'), label = o.querySelector('.stop-sign text');
+    if (label) {
+      label.textContent = sign;
+      label.setAttribute('font-size', sign.length > 5 ? '22' : '31');
+    }
+    // Ponovno pokreni animaciju znaka i natpisa.
+    o.querySelectorAll('.stop-sign, #overlay-text').forEach(el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; });
     $('overlay-text').textContent = text;
     o.hidden = false;
     setTimeout(() => { o.hidden = true; next(); }, reduceMotion ? 900 : 1500);
@@ -1155,7 +1161,7 @@
       }
       if (cell.hinted) extra += '<span class="rv-tag hinted">šapnuto: najviše 5 bodova</span>';
       const pts = cell.points || 0;
-      return `<div class="rv-row" style="--pc:${COLORS[pi]}"><span class="rv-who">${esc(p.name)}</span><span class="pts p${pts}" aria-label="${pts} bodova">${pts}</span>` +
+      return `<div class="rv-row${cell.text ? '' : ' empty'}" style="--pc:${COLORS[pi]}"><span class="rv-who">${esc(p.name)}</span><span class="pts p${pts}" aria-label="${pts} bodova">${pts}</span>` +
         `<span class="rv-ans${cell.text ? '' : ' none'}">${esc(cell.text || '—')}</span>` +
         `<span class="rv-tag${bad ? ' bad' : ''}">${esc(tag)}</span>${extra}</div>`;
     }).join('')}</div>`).join('');
@@ -1357,14 +1363,13 @@
 
     $('final-title').textContent = top.length === 1 ? `Pobjeda: ${top[0].p.name}!`
       : rec.players.length === 2 ? 'Neriješeno!' : `Prvo mjesto dijele: ${joinNames(top.map(r => r.p.name))}`;
-    const max = Math.max(ranked[0].t, 1);
     const pods = ranked.slice(0, 3);
     const order = pods.length === 3 ? [pods[1], pods[0], pods[2]] : pods;
     $('podium').innerHTML = order.map(r =>
       `<div class="pod" style="--pc:${COLORS[r.i]}">${r.place === 1 ? CROWN : ''}` +
       `<div class="pawn-big"><b>${esc(initial(r.p.name))}</b></div>` +
-      `<div class="block" style="height:60px" data-h="${70 + Math.round(150 * (r.t / max))}">` +
-      `<i class="place">${r.place}.</i><b>${r.t}</b><span>${esc(r.p.name)}</span></div></div>`).join('');
+      `<div class="block" style="height:56px" data-h="${{ 1: 186, 2: 136, 3: 104 }[r.place] || 104}">` +
+      `<i class="place">${r.place}.</i><b>${r.t}</b></div><span class="pod-name">${esc(r.p.name)}</span></div>`).join('');
     $('podium').classList.toggle('three', order.length === 3);
     const rest = ranked.slice(3);
     $('final-rank').hidden = !rest.length;
@@ -1450,7 +1455,7 @@
       ]) + '</div>' +
       (st.learnedWords.length ? sec('Naučeno kroz igru', 'Riječi koje je igra pokazala nakon runde, a poslije su točno upisane u igri.',
         `<div class="wchips">${st.learnedWords.map(w => `<span class="wchip mine">${esc(w.word)} <small>${esc(label(w.category))}</small></span>`).join('')}</div>`) : '') +
-      sec('Kategorije', 'Prosjek bodova po kategoriji (najviše 15) i koliko ti u prosjeku treba da pronađeš riječ.',
+      sec('Kategorije', 'Prosjek bodova po kategoriji (najviše 15) i koliko ti u prosjeku treba da pronađeš riječ. Zelena traka je tvoja najjača kategorija.',
         `<div class="bars">${cats.map((c, i) =>
           `<div class="bar-row${i === 0 ? ' best' : ''}"><span>${M.iconSvg(c.key)}${esc(label(c.key))}</span>` +
           `<div class="meter"><i style="width:${Math.round((c.avg / 15) * 100)}%"></i></div><b>${num(c.avg)}</b>` +
@@ -1460,7 +1465,7 @@
         `<div class="letters">${letters.map(l => `<span><b>${esc(l.letter)}</b>${num(l.avg)}</span>`).join('')}</div>`) +
       sec('Najčešće riječi', `Najduža točna riječ: ${st.longestWord || '–'}.`,
         `<ul class="list">${st.topWords.map(w =>
-          `<li><span><span class="hand" style="font-size:24px">${esc(w.word)}</span> <span class="muted">${esc(label(w.category))}</span></span><b>${w.count}×</b></li>`).join('')}</ul>`) +
+          `<li class="wrow"><span class="hand">${esc(w.word)}</span><span class="muted">${esc(label(w.category))}</span><b>${w.count}×</b></li>`).join('')}</ul>`) +
       sec('Sporne riječi', 'Riječi koje nisu bile u rječniku pa su o njima odlučivali sudac ili ostali igrači.',
         `<p>Prihvaćeno: <b>${st.disputesAccepted}</b> · odbijeno: <b>${st.disputesRejected}</b></p>`) +
       sec('Protivnici', 'Pobjede – neriješeno – porazi: u koliko igara je tko imao više bodova.',
@@ -2641,7 +2646,7 @@
     list.sort((a, b) => (b.done - a.done) || (b.have / b.need - a.have / a.need));
     $('ach-list').innerHTML = list.map(a =>
       `<div class="ach${a.done ? ' done' : ''}"><span class="ai">${achIcon(a.id)}</span><b>${esc(a.title)}</b>` +
-      `<small>${esc(a.desc)}${a.done && unlocked[a.id] ? ` · ${esc(new Date(unlocked[a.id]).toLocaleDateString('hr-HR'))}` : ''}</small>` +
+      `<small>${esc(a.desc)}${a.done && unlocked[a.id] ? ` · ${esc(new Date(unlocked[a.id]).toLocaleDateString('hr-HR').replace(/ /g, '\u00a0'))}` : ''}</small>` +
       `<div class="meter" role="img" aria-label="${a.have} od ${a.need}"><i style="width:${Math.round(a.have / a.need * 100)}%"></i></div></div>`).join('');
     show('s-ach');
   }
@@ -3061,7 +3066,7 @@
     const ach = A.compute(me.id, store.gamesFor(me.id), achExtra(me.id));
     const nc = countryCount(me.id);
     $('atlas-tile-text').textContent = nc ? `${nc} ${plural(nc, 'država', 'države', 'država')} na karti svijeta` : 'Tvoje države na karti svijeta';
-    $('ach-tile-text').textContent = `${ach.filter(a => a.done).length} od ${ach.length} · otok ${islandOf(me.id).total} ★`;
+    $('ach-tile-text').textContent = `${ach.filter(a => a.done).length} od ${ach.length} · otok ${islandOf(me.id).total}\u00a0★`;
   }
 
   // ---------- Prekid igre ----------

@@ -63,7 +63,9 @@ Testovi pokrivaju kviz i ponavljanje s razmakom, šapat (trag bez riječi, najvi
 | `js/config.js` | adresa poslužitelja i javni ključ |
 | `js/statistika.js` | izračun statistike iz zapisa igara |
 | `js/racunalo.js` | računalni protivnik (3 razine) |
-| `js/karta.js` | karta otoka (SVG): znamenitosti, figurice, kvačice, oblačići, bodovi, kućice igrača |
+| `js/karta.js` | ilustrirana karta jadranskog otoka (SVG): obala, pličina, šume, polja i rijeka računaju se jednom iz stabilnih slučajnih brojeva; znamenitosti, natpisi, figurice, kvačice, oblačići, bodovi, kućice igrača |
+| `js/ikone.js` | SVG ikone postignuća u stilu ikona kategorija |
+| `fonts/` | pisma Nunito, Baloo 2 i Caveat (WOFF2, latinica s hrvatskim znakovima), da igra izgleda isto i bez mreže |
 | `js/soba.js` | protokol online sobe (bez DOM-a): prisutnost igrača, stanje igre kod domaćina, glasanje |
 | `js/cinjenice.js` | zanimljivosti, prijedlozi nakon runde i naučene riječi |
 | `js/ucenje.js` | kviz (pitanja iz zanimljivosti), ponavljanje s razmakom, Šapni mi |

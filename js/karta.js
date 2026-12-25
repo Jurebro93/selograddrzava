@@ -29,8 +29,7 @@
 
   // Kućice igrača moraju stajati na kopnu (provjera na pravoj obali otoka).
   function onLand(x, y) {
-    const t = buildTerrain();
-    return inPoly(x, y, t.coast) && distPts(x, y, t.coast) > 26;
+    return buildTerrain().land(x, y) > 26;
   }
 
   const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
@@ -92,7 +91,7 @@
     hrana: `<path d="M34 36q-7-9 0-17t0-17M50 36q-7-9 0-17t0-17M66 36q-7-9 0-17t0-17" stroke="#9fb3d1" stroke-width="4" fill="none" stroke-linecap="round"/><path class="o" d="M16 48h68v22q0 20-20 20H36q-20 0-20-20z" fill="#e5332a"/><path class="o" d="M8 48h84M6 56h10M84 56h10" fill="none"/>`,
     zanimanje: `<path class="o" d="M16 68q0-38 34-38t34 38z" fill="#ffc928"/><path class="o" d="M44 30h12v38H44z" fill="#ffe07a"/><path class="o" d="M6 68h88v11H6z" fill="#f2a900"/>`,
     sport: `<circle class="o" cx="50" cy="52" r="36" fill="#fff"/><path class="o" d="M50 37l14 10-5 16H41l-5-16z" fill="${INK}"/><path class="o" d="M50 37V17M64 47l18-6M59 63l9 16M41 63l-9 16M36 47l-18-6" fill="none"/>`,
-    boja: `<path d="M8 82a42 42 0 0 1 84 0" stroke="#e5332a" stroke-width="10" fill="none"/><path d="M18 82a32 32 0 0 1 64 0" stroke="#ffb020" stroke-width="10" fill="none"/><path d="M28 82a22 22 0 0 1 44 0" stroke="#3fb950" stroke-width="10" fill="none"/><path d="M38 82a12 12 0 0 1 24 0" stroke="#3b82f6" stroke-width="10" fill="none"/><circle class="o" cx="12" cy="84" r="10" fill="#fff"/><circle class="o" cx="88" cy="84" r="10" fill="#fff"/>`,
+    boja: `<path d="M8 82a42 42 0 0 1 84 0" stroke="#e5332a" stroke-width="10" fill="none"/><path d="M18 82a32 32 0 0 1 64 0" stroke="#ffb020" stroke-width="10" fill="none"/><path d="M28 82a22 22 0 0 1 44 0" stroke="#3fb950" stroke-width="10" fill="none"/><path d="M38 82a12 12 0 0 1 24 0" stroke="#3b82f6" stroke-width="10" fill="none"/><path class="o" d="M-2 92a6 6 0 0 1 2-11 8 8 0 0 1 12-5 7 7 0 0 1 12 4 6 6 0 0 1 2 12z" fill="#fff"/><path class="o" d="M74 92a6 6 0 0 1 2-11 8 8 0 0 1 12-5 7 7 0 0 1 12 4 6 6 0 0 1 2 12z" fill="#fff"/>`,
     tijelo: `<path class="o" d="M50 88C16 66 8 44 17 29s28-12 33 3c5-15 24-18 33-3s1 37-33 59z" fill="#ff5a6e"/><path d="M27 34q4-7 11-5" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>`,
     auto: `<path class="o" d="M6 72V58q0-7 8-7l13-17q4-5 12-5h24q7 0 11 6l10 16q10 0 10 9v12z" fill="#e5332a"/><path class="o" d="M31 50l8-12h11v12zM56 50V38h9l8 12z" fill="#cfe6ff"/><circle class="o" cx="27" cy="73" r="10" fill="${INK}"/><circle class="o" cx="73" cy="73" r="10" fill="${INK}"/>`
   };
@@ -187,12 +186,48 @@
   function inPoly(x, y, poly) {
     let inside = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const [xi, yi] = poly[i], [xj, yj] = poly[j];
-      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+      const a = poly[i], b = poly[j];
+      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
     }
     return inside;
   }
-  const distPts = (x, y, pts) => pts.reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y)), Infinity);
+  function distPts(x, y, pts) {
+    let m = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const dx = pts[i][0] - x, dy = pts[i][1] - y, d = dx * dx + dy * dy;
+      if (d < m) m = d;
+    }
+    return Math.sqrt(m);
+  }
+
+  // Polje udaljenosti od obale na mreži (računa se jednom); upiti su zatim trenutačni.
+  // Pozitivno na kopnu, negativno u moru.
+  function field(poly, step) {
+    const cols = Math.ceil(W / step) + 1, rows = Math.ceil(H / step) + 1;
+    const d = new Float32Array(cols * rows);
+    const sparse = poly.filter((_, i) => i % 3 === 0);
+    for (let r = 0; r < rows; r++) {
+      const y = r * step;
+      // presjeci reda s obalom: unutra je između parova presjeka
+      const xs = [];
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if ((a[1] > y) !== (b[1] > y)) xs.push((b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]);
+      }
+      xs.sort((p, q) => p - q);
+      for (let c = 0; c < cols; c++) {
+        const x = c * step;
+        let k = 0;
+        while (k < xs.length && xs[k] <= x) k++;
+        const dist = distPts(x, y, sparse);
+        d[r * cols + c] = k % 2 ? dist : -dist;
+      }
+    }
+    return (x, y) => {
+      const c = Math.max(0, Math.min(cols - 1, Math.round(x / step))), r = Math.max(0, Math.min(rows - 1, Math.round(y / step)));
+      return d[r * cols + c];
+    };
+  }
 
   // Grubi obris otoka (u smjeru kazaljke na satu, od sjeverozapada).
   const COAST_BASE = [
@@ -203,17 +238,17 @@
     [244, 612], [212, 588], [188, 556], [150, 548], [110, 530], [80, 498], [64, 456], [76, 414], [96, 384], [66, 362],
     [36, 340], [30, 300], [42, 252], [54, 204], [70, 156]
   ];
-  const ISLET_BASE = [[892, 600], [916, 578], [950, 584], [968, 612], [950, 636], [914, 640], [890, 624]];
+  const ISLET_BASE = [[888, 604], [900, 586], [920, 576], [944, 580], [962, 594], [970, 614], [958, 632], [936, 642], [910, 640], [892, 626]];
   const ROCKS = [[62, 604, 9], [84, 622, 6], [328, 84, 6], [960, 540, 6], [40, 400, 6], [26, 380, 4], [870, 612, 5], [600, 656, 5]];
-  const RIVER_PTS = [[270, 118], [280, 168], [296, 222], [305, 281], [296, 340], [266, 404], [244, 470], [218, 526], [196, 562]];
+  const RIVER_PTS = [[270, 118], [286, 158], [282, 196], [300, 238], [305, 281], [290, 322], [299, 358], [276, 394], [262, 436], [241, 470], [236, 506], [212, 538], [190, 568]];
 
   // Polja i maslinici (središte, širina, visina, kut, vrsta).
   const FIELDS = [
+    { x: 566, y: 222, w: 62, h: 38, a: -8, kind: 'wheat' },
+    { x: 744, y: 384, w: 64, h: 38, a: 6, kind: 'lavender' },
+    { x: 540, y: 522, w: 60, h: 34, a: -4, kind: 'vine' },
     { x: 410, y: 336, w: 64, h: 40, a: -10, kind: 'wheat' },
-    { x: 592, y: 334, w: 70, h: 40, a: 8, kind: 'vine' },
     { x: 226, y: 352, w: 54, h: 36, a: -14, kind: 'lavender' },
-    { x: 772, y: 362, w: 66, h: 40, a: 6, kind: 'lavender' },
-    { x: 108, y: 500, w: 58, h: 38, a: 18, kind: 'wheat' },
     { x: 510, y: 476, w: 46, h: 28, a: 0, kind: 'vine' }
   ];
   // Brda: x, y (podnožje), širina, visina, vrsta.
@@ -269,14 +304,11 @@
       for (let i = 0; i < 5; i++) rows += `M${-w / 2 - 4} ${f1(-h / 2 + 5 + i * (h - 10) / 4)}H${w / 2 + 4}`;
       rows = `<path d="${rows}" stroke="#6a9640" stroke-width="4.6" stroke-linecap="round" stroke-dasharray="0.1 6.4"/>`;
     }
-    const wall = q.map(v => [v[0] * 1 + Math.sign(v[0]) * 4, v[1] + Math.sign(v[1]) * 4]);
-    const wallD = smooth(fractal(wall, Math.round(x * 7 + y), 2, 1.6), true).replace(/C/g, 'C');
+    const edge = { wheat: '#c79d40', lavender: '#a8915f', vine: '#a98f5d' }[kind];
     EXTRA_DEFS.push(`<clipPath id="${id}"><path d="M${poly}Z" transform="translate(${x} ${y}) rotate(${a})"/></clipPath>`);
-    return `<g transform="translate(${x} ${y}) rotate(${a})">` +
+    return `<g transform="translate(${x} ${y}) rotate(${a})"><path d="M${poly}Z" fill="${C.shadow}" fill-opacity=".18" transform="translate(1.5 2.5)"/>` +
       `<path d="M${poly}Z" fill="${fill}"/></g><g clip-path="url(#${id})"><g transform="translate(${x} ${y}) rotate(${a})">${rows}</g></g>` +
-      `<g transform="translate(${x} ${y}) rotate(${a})">` +
-      `<path d="${wallD}" fill="none" stroke="${C.wallShadow}" stroke-opacity=".5" stroke-width="3.2" transform="translate(.8 1.4)"/>` +
-      `<path d="${wallD}" fill="none" stroke="${C.wall}" stroke-width="2.6"/></g>`;
+      `<g transform="translate(${x} ${y}) rotate(${a})"><path d="M${poly}Z" fill="none" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/></g>`;
   }
 
   // Stabla: čempres, pinija, hrast, maslina. (x, y) je podnožje debla.
@@ -350,7 +382,7 @@
   function buildTerrain() {
     if (TERRAIN) return TERRAIN;
     const coast = fractal(COAST_BASE, 11, 4, 11);
-    const islet = fractal(ISLET_BASE, 5, 3, 6);
+    const islet = fractal(ISLET_BASE, 5, 3, 4);
     const coastD = smooth(coast), isletD = smooth(islet);
     const r = rng(23);
 
@@ -361,7 +393,7 @@
       const a = rc[Math.max(0, i - 1)], b = rc[Math.min(rc.length - 1, i + 1)];
       const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
       const t = i / (rc.length - 1);
-      const w = 2.5 + t * 8.5 + (t > .9 ? (t - .9) * 60 : 0);
+      const w = 2 + t * 9 + (t > .86 ? (t - .86) * 70 : 0) + Math.sin(t * 19) * .8;
       left.push([q[0] - dy / len * w, q[1] + dx / len * w]);
       right.push([q[0] + dy / len * w, q[1] - dx / len * w]);
     });
@@ -377,10 +409,12 @@
 
     const trees = [];
     const coastInner = fractal(COAST_BASE, 11, 2, 11);
+    const land = field(coast, 10);   // >0 kopno, <0 more; vrijednost je udaljenost od obale
+    const isletDist = field(islet, 10);
     for (let gx = 40; gx < W - 30; gx += 13) {
       for (let gy = 50; gy < H - 20; gy += 12) {
         const x = gx + (r() - .5) * 11, y = gy + (r() - .5) * 10;
-        if (!inPoly(x, y, coast) || distPts(x, y, coastInner) < 18 || blocked(x, y)) { r(); r(); continue; }
+        if (land(x, y) < 18 || blocked(x, y)) { r(); r(); continue; }
         if (ORCHARDS.some(o => Math.abs(x - o.x) < o.w / 2 + 10 && Math.abs(y - o.y) < o.h / 2 + 10)) { r(); r(); continue; }
         let d = .014, kind = 'oak';
         for (const g of GROVES) {
@@ -400,9 +434,9 @@
       const corner = (u, v) => [o.x + u * ca - v * sa, o.y + u * sa + v * ca];
       const wall = [corner(-o.w / 2, -o.h / 2), corner(o.w / 2, -o.h / 2), corner(o.w / 2, o.h / 2), corner(-o.w / 2, o.h / 2)];
       const wd = smooth(fractal(wall, Math.round(o.x + o.y * 3), 2, 1.6));
-      orchardSvg += `<path d="${wd}" fill="#c3d68a" fill-opacity=".55"/><path d="${wd}" fill="none" stroke="${C.wallShadow}" stroke-opacity=".5" stroke-width="3.2" transform="translate(.8 1.4)"/><path d="${wd}" fill="none" stroke="${C.wall}" stroke-width="2.6"/>`;
-      for (let u = -o.w / 2 + 9; u <= o.w / 2 - 6; u += 14) {
-        for (let v = -o.h / 2 + 12; v <= o.h / 2 - 2; v += 13) {
+      orchardSvg += `<path d="${wd}" fill="#c6d88e" fill-opacity=".7"/><path d="${wd}" fill="none" stroke="#9db561" stroke-width="1.6"/>`;
+      for (let u = -o.w / 2 + 11; u <= o.w / 2 - 9; u += 14) {
+        for (let v = -o.h / 2 + 14; v <= o.h / 2 - 3; v += 13) {
           const [x, y] = corner(u + (r() - .5) * 2, v + (r() - .5) * 2);
           olives.push({ y, svg: treeSvg('olive', x, y, .95 + r() * .15, r) });
         }
@@ -420,7 +454,7 @@
     const waves = [];
     for (let i = 0; i < 400 && waves.length < 46; i++) {
       const x = 20 + r() * (W - 40), y = 14 + r() * (H - 28);
-      if (inPoly(x, y, coast) || distPts(x, y, coast) < 46 || distPts(x, y, islet) < 34 || (x > 880 && y < 120)) continue;
+      if (land(x, y) > -46 || isletDist(x, y) > -34 || (x > 880 && y < 120)) continue;
       if (waves.some(w => Math.hypot(w[0] - x, w[1] - y) < 40)) continue;
       waves.push([x, y, .6 + r() * .6]);
     }
@@ -432,7 +466,7 @@
     let tufts = '';
     for (let i = 0, n = 0; i < 900 && n < 120; i++) {
       const x = 50 + r() * (W - 100), y = 70 + r() * (H - 120);
-      if (!inPoly(x, y, coast) || distPts(x, y, coastInner) < 22 || blocked(x, y)) continue;
+      if (land(x, y) < 22 || blocked(x, y)) continue;
       n++;
       tufts += `M${f1(x - 3)} ${f1(y)}l2 -4.2M${f1(x)} ${f1(y)}l0 -5M${f1(x + 3)} ${f1(y)}l-2 -4.2`;
     }
@@ -444,11 +478,19 @@
       patches += `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="${f1(rx)}" ry="${f1(ry)}" transform="rotate(${Math.round(r() * 60 - 30)} ${f1(x)} ${f1(y)})" fill="${i % 3 ? C.grassDark : C.grassLight}" fill-opacity=".55"/>`;
     }
 
-    const rocks = ROCKS.map(([x, y, s]) =>
-      `<ellipse cx="${x}" cy="${y + s * .3}" rx="${s * 1.9}" ry="${s * 1.1}" fill="${C.reef}"/>` +
-      `<path d="M${x - s} ${y + s * .4}q${s * .2} ${-s * 1.3} ${s} ${-s * 1.2}t${s} ${s * 1.2}z" fill="#bdb6a6"/>` +
-      `<path d="M${x - s} ${y + s * .4}q${s * .2} ${-s * 1.3} ${s} ${-s * 1.2}q${-s * .3} ${s * .5} ${-s * .25} ${s * 1.2}z" fill="#ece8de"/>`).join('');
+    const rocks = ROCKS.map(([x, y, sz]) => {
+      const pts = Array.from({ length: 7 }, (_, i) => {
+        const a2 = i / 7 * Math.PI * 2, k = .75 + r() * .45;
+        return [x + Math.cos(a2) * sz * 1.5 * k, y + Math.sin(a2) * sz * .75 * k];
+      });
+      const top = pts.map(q => [q[0] - sz * .15, q[1] - sz * .35]);
+      return `<ellipse cx="${x}" cy="${y + sz * .45}" rx="${f1(sz * 2.2)}" ry="${f1(sz * .9)}" fill="${C.reef}" fill-opacity=".9"/>` +
+        `<path d="${smooth(pts)}" fill="#a39c8c"/><path d="${smooth(top)}" fill="#d9d3c4"/>` +
+        `<path d="M${f1(x - sz * .8)} ${f1(y - sz * .2)}q${f1(sz * .5)} ${f1(-sz * .4)} ${f1(sz)} ${f1(-sz * .2)}" stroke="#f3efe6" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
+    }).join('');
 
+    // Brod na otvorenom moru, ne u pjeni uz obalu.
+    const boatAt = [[70, 628], [56, 600], [110, 640], [40, 560]].find(([x, y]) => land(x, y) < -40 && land(x - 40, y) < -30) || [56, 630];
     // Svjetionik na otočiću, brodovi, galebovi, ruža vjetrova.
     const lighthouse = `<g transform="translate(930 612)">` +
       `<ellipse cx="6" cy="1" rx="11" ry="3" fill="${C.shadow}" fill-opacity=".3"/>` +
@@ -483,49 +525,54 @@
       `<ellipse cx="${HUB.x}" cy="${HUB.y + 28}" rx="38" ry="12" fill="none" stroke="#d6c7a1" stroke-width="1.6" stroke-dasharray="4 3"/>` +
       `<ellipse cx="${HUB.x}" cy="${HUB.y + 28}" rx="21" ry="6.5" fill="none" stroke="#d6c7a1" stroke-width="1.6" stroke-dasharray="4 3"/></g>`;
 
+    // Brda i polja crtaju se samo ako ih ne presijeca staza ni ne pokriva mjesto (vidi decorFor).
+    const hills = HILLS.map(h => ({ box: [h[0] - h[2] / 2, h[1] - h[3], h[0] + h[2] / 2, h[1] + 4], svg: hillSvg(h) }));
+    const fields = FIELDS.map(fd => { const e = Math.max(fd.w, fd.h) / 2 + 4; return { box: [fd.x - e, fd.y - e * .8, fd.x + e, fd.y + e * .8], svg: fieldSvg(fd, r) }; });
     const base =
       `<rect width="${W}" height="${H}" fill="url(#k-sea)"/>` +
       // linije dubine kao na starim pomorskim kartama
-      [190, 150].map(w => `<use href="#k-coast" fill="none" stroke="${C.line}" stroke-opacity=".55" stroke-width="${w + 2.4}" stroke-linejoin="round"/>` +
-        `<use href="#k-coast" fill="none" stroke="url(#k-sea)" stroke-width="${w}" stroke-linejoin="round"/>`).join('') +
+      [190, 150].map(w => `<use href="#k-coast-s" fill="none" stroke="${C.line}" stroke-opacity=".5" stroke-width="${w + 2.4}" stroke-linejoin="round"/>` +
+        `<use href="#k-coast-s" fill="none" stroke="url(#k-sea)" stroke-width="${w}" stroke-linejoin="round"/>`).join('') +
       `<use href="#k-islet" fill="none" stroke="${C.line}" stroke-opacity=".55" stroke-width="92.4" stroke-linejoin="round"/><use href="#k-islet" fill="none" stroke="url(#k-sea)" stroke-width="90" stroke-linejoin="round"/>` +
       waveSvg + gulls +
       // pličina: svjetlija što je bliže obali
       [[104, C.deep2, 1], [66, C.mid, 1], [38, C.shallow, 1], [18, C.reef, 1]].map(([w, c, o]) =>
-        `<use href="#k-coast" fill="none" stroke="${c}" stroke-opacity="${o}" stroke-width="${w}" stroke-linejoin="round"/>` +
+        `<use href="${w > 30 ? '#k-coast-s' : '#k-coast'}" fill="none" stroke="${c}" stroke-opacity="${o}" stroke-width="${w}" stroke-linejoin="round"/>` +
         `<use href="#k-islet" fill="none" stroke="${c}" stroke-opacity="${o}" stroke-width="${w * .7}" stroke-linejoin="round"/>`).join('') +
       `<use href="#k-coast" fill="none" stroke="${C.foam}" stroke-opacity=".55" stroke-width="13" stroke-linejoin="round" stroke-dasharray="38 14 9 22 60 10 16 30"/>` +
       `<use href="#k-coast" fill="none" stroke="${C.foam}" stroke-width="5" stroke-linejoin="round"/>` +
       `<use href="#k-islet" fill="none" stroke="${C.foam}" stroke-opacity=".55" stroke-width="11" stroke-linejoin="round" stroke-dasharray="22 9 6 14"/>` +
       `<use href="#k-islet" fill="none" stroke="${C.foam}" stroke-width="4.5" stroke-linejoin="round"/>` +
       rocks +
+      `<ellipse cx="${RIVER_PTS[RIVER_PTS.length - 1][0] - 12}" cy="${RIVER_PTS[RIVER_PTS.length - 1][1] + 22}" rx="18" ry="8" fill="${C.riverLight}" fill-opacity=".22" transform="rotate(-30 ${RIVER_PTS[RIVER_PTS.length - 1][0] - 12} ${RIVER_PTS[RIVER_PTS.length - 1][1] + 22})"/>` +
       // debljina otoka (klif) i sjena na vodi
       `<use href="#k-coast" fill="#123f78" fill-opacity=".2" transform="translate(4 15)"/>` +
       `<use href="#k-coast" fill="${C.cliffDark}" transform="translate(0 11)"/><use href="#k-coast" fill="${C.cliff}" transform="translate(0 6.5)"/>` +
       `<use href="#k-islet" fill="${C.cliffDark}" transform="translate(0 6)"/><use href="#k-islet" fill="${C.cliff}" transform="translate(0 4)"/>` +
-      `<use href="#k-coast" fill="url(#k-land)"/><use href="#k-islet" fill="url(#k-land)"/>` +
+      `<use href="#k-coast" fill="url(#k-land)"/><use href="#k-islet" fill="${C.grass}"/>` +
       `<g clip-path="url(#k-clip)">${patches}` +
       `<use href="#k-coast" fill="none" stroke="${C.beach}" stroke-width="16"/>` +
       `<use href="#k-coast" fill="none" stroke="${C.rim}" stroke-width="7"/></g>` +
       `<use href="#k-islet" fill="none" stroke="${C.rim}" stroke-width="7" clip-path="url(#k-clip2)"/>` +
       `<path d="${tufts}" stroke="${C.tuft}" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round" fill="none"/>` +
-      HILLS.map(hillSvg).join('') + FIELDS.map(fd => fieldSvg(fd, r)).join('') +
-      `<path d="${riverD}" fill="${C.riverEdge}" transform="translate(0 1.5)"/><path d="${riverD}" fill="${C.river}"/>` +
+      `<g clip-path="url(#k-clip-cliff)"><path d="${riverD}" fill="#3a8fc4"/></g>` +
+      `<g clip-path="url(#k-clip)"><path d="${riverD}" fill="${C.riverEdge}" transform="translate(0 1.5)"/><path d="${riverD}" fill="${C.river}"/></g>` +
       `<ellipse cx="${RIVER_PTS[0][0] + 1}" cy="${RIVER_PTS[0][1] + 2}" rx="15" ry="9" fill="${C.riverEdge}"/>` +
       `<ellipse cx="${RIVER_PTS[0][0]}" cy="${RIVER_PTS[0][1]}" rx="14" ry="8.5" fill="${C.river}"/>` +
       `<ellipse cx="${RIVER_PTS[0][0] - 3}" cy="${RIVER_PTS[0][1] - 2}" rx="6" ry="2.6" fill="${C.riverLight}" fill-opacity=".8"/>` +
       `<path d="M${RIVER_PTS[0][0] - 17} ${RIVER_PTS[0][1] + 4}q3 -6 6 0M${RIVER_PTS[0][0] + 12} ${RIVER_PTS[0][1] - 6}q3 -6 6 0" stroke="#5f8f3e" stroke-width="2" fill="none" stroke-linecap="round"/>` +
       `<path d="${riverMid}" fill="none" stroke="${C.riverLight}" stroke-opacity=".75" stroke-width="2.2" stroke-linecap="round" transform="translate(-1.6 -.6)"/>` +
-      plaza + lighthouse + sail(96, 606, 1, false) + fisher + compass;
+      plaza + lighthouse + sail(boatAt[0], boatAt[1], 1, false) + fisher + compass;
 
     const defs = `<linearGradient id="k-sea" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="${H}">` +
       `<stop offset="0" stop-color="#2b77c4"/><stop offset="1" stop-color="${C.deep}"/></linearGradient>` +
       `<linearGradient id="k-land" gradientUnits="userSpaceOnUse" x1="100" y1="60" x2="900" y2="640">` +
       `<stop offset="0" stop-color="${C.grassLight}"/><stop offset=".55" stop-color="${C.grass}"/><stop offset="1" stop-color="${C.grassDark}"/></linearGradient>` +
-      `<path id="k-coast" d="${coastD}"/><path id="k-islet" d="${isletD}"/>` +
-      `<clipPath id="k-clip"><use href="#k-coast"/></clipPath><clipPath id="k-clip2"><use href="#k-islet"/></clipPath>` + EXTRA_DEFS.join('');
+      `<radialGradient id="k-glow"><stop offset="0" stop-color="#fff3b0" stop-opacity=".95"/><stop offset=".55" stop-color="#ffe066" stop-opacity=".6"/><stop offset="1" stop-color="#ffe066" stop-opacity="0"/></radialGradient>` +
+      `<path id="k-coast" d="${coastD}"/><path id="k-coast-s" d="${smooth(fractal(COAST_BASE, 11, 2, 9))}"/><path id="k-islet" d="${isletD}"/>` +
+      `<clipPath id="k-clip-cliff"><use href="#k-coast" transform="translate(0 11)"/></clipPath><clipPath id="k-clip"><use href="#k-coast"/></clipPath><clipPath id="k-clip2"><use href="#k-islet"/></clipPath>` + EXTRA_DEFS.join('');
 
-    TERRAIN = { base, defs, trees, coast, orchards };
+    TERRAIN = { base, defs, trees, coast, orchards, land, hills, fields, rc };
     return TERRAIN;
   }
 
@@ -539,25 +586,50 @@
   }
 
   // Staza od trga do mjesta: zakrivljenost ovisi samo o mjestu, pa je uvijek ista.
+  const PLAZA = { x: HUB.x, y: HUB.y + 28, rx: 54, ry: 18 };
   function pathPts(k) {
     const p = PLACES[k];
-    const sx = HUB.x, sy = HUB.y + 28, ex = p.x, ey = p.y + 34;
+    const ex = p.x - 4, ey = p.y + 37;
+    const t0 = Math.atan2((ey - PLAZA.y) * PLAZA.rx, (ex - PLAZA.x) * PLAZA.ry);
+    const sx = PLAZA.x + Math.cos(t0) * (PLAZA.rx - 4), sy = PLAZA.y + Math.sin(t0) * (PLAZA.ry - 2);
     const dx = ex - sx, dy = ey - sy;
-    const s = (hash(k) % 2 ? 1 : -1) * 0.16;
+    const s = (hash(k) % 2 ? 1 : -1) * 0.14;
     const cx = (sx + ex) / 2 - dy * s, cy = (sy + ey) / 2 + dx * s;
     const pts = [];
     for (let i = 0; i <= 24; i++) {
       const t = i / 24, u = 1 - t;
       pts.push([u * u * sx + 2 * u * t * cx + t * t * ex, u * u * sy + 2 * u * t * cy + t * t * ey]);
     }
-    return { d: `M${sx} ${sy}Q${f1(cx)} ${f1(cy)} ${ex} ${ey}`, pts };
+    return { d: `M${f1(sx)} ${f1(sy)}Q${f1(cx)} ${f1(cy)} ${ex} ${ey}`, pts, k };
+  }
+
+  // Drveni mostić gdje staza prelazi rijeku.
+  function bridges(ps) {
+    const rc = buildTerrain().rc, rp = PLACES.rijeka;
+    let out = '';
+    ps.forEach(p => {
+      for (let i = 2; i < p.pts.length - 2; i++) {
+        const [x, y] = p.pts[i];
+        if (Math.hypot(x - rp.x, y - rp.y) < 46) continue;
+        if (distPts(x, y, rc) > 6) continue;
+        const a = p.pts[i - 1], b = p.pts[i + 1];
+        const deg = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+        out += `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(deg)})">` +
+          `<rect x="-15" y="-6" width="30" height="13" rx="2" fill="#123f78" fill-opacity=".25" transform="translate(1 3)"/>` +
+          `<rect x="-15" y="-6.5" width="30" height="13" rx="2" fill="#c08f58"/>` +
+          `<path d="M-10 -6.5v13M-4 -6.5v13M2 -6.5v13M8 -6.5v13" stroke="#93683a" stroke-width="1.5"/>` +
+          `<path d="M-16 -7.5h32M-16 7.5h32" stroke="#6b4a2a" stroke-width="2.4" stroke-linecap="round"/></g>`;
+        break;
+      }
+    });
+    return out;
   }
 
   function roads(cats) {
-    const ps = cats.map(pathPts);
+    const ps = cats.filter(k => PLACES[k]).map(pathPts);
     return ps.map(p => `<path d="${p.d}" fill="none" stroke="${C.pathEdge}" stroke-width="10" stroke-linecap="round"/>`).join('') +
       ps.map(p => `<path d="${p.d}" fill="none" stroke="${C.path}" stroke-width="6.5" stroke-linecap="round"/>`).join('') +
-      ps.map(p => `<path d="${p.d}" fill="none" stroke="#fffaf0" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="1 9"/>`).join('');
+      ps.map(p => `<path d="${p.d}" fill="none" stroke="#fffaf0" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="1 9"/>`).join('') + bridges(ps);
   }
 
   // Stabla koja ne smetaju odabranim mjestima, natpisima ni stazama.
@@ -567,8 +639,8 @@
     const clear = cats.map(k => { const p = PLACES[k]; return [p.x - 66, p.y - 66, p.x + 92, p.y + 50]; }).concat(labelBoxes || []);
     const boxHit = b => clear.some(c => overlaps(c, b)) ||
       paths.some(pp => pp.some(q => q[0] > b[0] - 6 && q[0] < b[2] + 6 && q[1] > b[1] - 6 && q[1] < b[3] + 6));
-    const orch = t.orchards.filter(o => !boxHit(o.box)).map(o => o.svg).join('');
-    return orch + t.trees.filter(tr =>
+    const pick = list => list.filter(o => !boxHit(o.box)).map(o => o.svg).join('');
+    return pick(t.hills) + pick(t.fields) + pick(t.orchards) + t.trees.filter(tr =>
       !clear.some(b => tr.x > b[0] - 6 && tr.x < b[2] + 6 && tr.y > b[1] && tr.y < b[3] + 26) &&
       !paths.some(pp => pp.some(q => Math.abs(q[0] - tr.x) < 14 && tr.y - q[1] > -8 && tr.y - q[1] < 30))
     ).map(tr => tr.svg).join('');
@@ -632,8 +704,10 @@
       const p = PLACES[k];
       if (!p) return '';
       const gr = growth(p, levels && levels[k]) || { back: '', front: '' };
-      return `<g class="m-place" data-k="${k}"><ellipse class="m-focus" cx="${p.x}" cy="${p.y + 8}" rx="64" ry="54"/>${gr.back}` +
-        `<ellipse cx="${p.x + 8}" cy="${p.y + 38}" rx="40" ry="9" fill="${C.shadow}" fill-opacity=".28"/>` +
+      return `<g class="m-place" data-k="${k}"><ellipse class="m-focus" cx="${p.x}" cy="${p.y + 6}" rx="70" ry="58" fill="url(#k-glow)"/>${gr.back}` +
+        `<ellipse cx="${p.x - 2}" cy="${p.y + 38}" rx="60" ry="15" fill="#c9b384"/>` +
+        `<ellipse cx="${p.x - 2}" cy="${p.y + 36.5}" rx="59" ry="14" fill="#ecdfba"/>` +
+        `<ellipse cx="${p.x + 8}" cy="${p.y + 37}" rx="38" ry="8" fill="${C.shadow}" fill-opacity=".26"/>` +
         `<g class="ic" transform="translate(${p.x - 44} ${p.y - 48}) scale(.88)">${icon(k)}</g>${gr.front}</g>`;
     }).join('');
   }
@@ -701,7 +775,16 @@
       b.className = 'm-home';
       b.style.left = pct(spot.x, W);
       b.style.top = pct(spot.y, H);
-      b.innerHTML = `<span class="m-home-pin"><b>${escapeHtml(initial(u.name))}</b></span><span class="m-home-name">${escapeHtml(u.name)}</span>`;
+      const c = homeColor(u.key);
+      b.style.setProperty('--hc', c);
+      b.innerHTML = `<svg class="m-house" viewBox="0 0 48 48" aria-hidden="true">` +
+        `<ellipse cx="25" cy="45" rx="17" ry="3" fill="#47662f" fill-opacity=".35"/>` +
+        `<path d="M8 22h32v22H8z" fill="#fff8ea" stroke="#1b2140" stroke-width="2.6" stroke-linejoin="round"/>` +
+        `<path d="M30 22h10v22H30z" fill="#efe3c8"/><path d="M8 22h32v22H8z" fill="none" stroke="#1b2140" stroke-width="2.6" stroke-linejoin="round"/>` +
+        `<path d="M3 24L24 5l21 19z" fill="${c}" stroke="#1b2140" stroke-width="2.6" stroke-linejoin="round"/>` +
+        `<path d="M33 12V5h5v11" fill="#d9cdb5" stroke="#1b2140" stroke-width="2.2" stroke-linejoin="round"/>` +
+        `<text x="21" y="40" text-anchor="middle" font-family="'Baloo 2', Nunito, sans-serif" font-weight="800" font-size="17" fill="#1b2140">${escapeHtml(initial(u.name))}</text></svg>` +
+        `<span class="m-home-name">${escapeHtml(u.name)}</span>`;
       b.setAttribute('aria-label', `Prijavi se kao ${u.name}`);
       b.addEventListener('click', () => opts.onHome && opts.onHome(u.key));
       layer.appendChild(b);
@@ -719,30 +802,47 @@
         if (!p) return;
         ids.sort((a, b) => pawns[a].i - pawns[b].i);
         const k = ids.length;
-        const step = where === 'hub' ? (k <= 2 ? 60 : Math.min(36, 120 / (k - 1))) : (k === 2 ? 92 : k === 3 ? 46 : 100 / (k - 1));
         ids.forEach((pid, j) => {
           const pw = pawns[pid];
           // Jedna figurica stoji lijevo od ikone (desno su kružići).
           // na trgu svaki igrač ima svoje stalno mjesto (naizmjence lijevo i desno od znaka),
           // pa se figurice ne premještaju kad netko ode
           const n = Object.keys(pawns).length, si = pw.i;
-          const hubX = (si % 2 ? 1 : -1) * (34 + Math.floor(si / 2) * (n > 4 ? 16 : 22));
-          const x = p.x + (where === 'hub' ? hubX : (k === 1 ? -46 : (j - (k - 1) / 2) * step));
-          const y = p.y + (where === 'hub' ? 26 : -34);
+          const hubX = (si % 2 ? 1 : -1) * (60 + Math.floor(si / 2) * (n > 4 ? 16 : 22));
+          const spread = k === 2 ? 52 : k === 3 ? 40 : 96 / (k - 1);
+          const x = p.x + (where === 'hub' ? hubX : (k === 1 ? -40 : -8 + (j - (k - 1) / 2) * spread));
+          const y = p.y + (where === 'hub' ? 40 : 42);
           const left = pct(x, W), top = pct(y, H);
           if (pw.el.style.left === left && pw.el.style.top === top) return;
-          if (instant) pw.el.style.transition = 'none';
+          const from = pw.el.style.left ? [parseFloat(pw.el.style.left) / 100, parseFloat(pw.el.style.top) / 100] : null;
           pw.el.style.left = left;
           pw.el.style.top = top;
-          if (instant) { void pw.el.offsetWidth; pw.el.style.transition = ''; }
-          else if (pid === moved) {
-            pw.el.classList.remove('hop');
-            void pw.el.offsetWidth;
-            pw.el.classList.add('hop');
-          }
+          if (!instant && from) hop(pw.el, (from[0] - x / W) * layer.clientWidth, (from[1] - y / H) * layer.clientHeight, pid === moved);
         });
       });
     }
+
+    // Skok po paraboli: glavni skok za figuricu koja je našla riječ, mali poskok za susjede koji se razmiču.
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function hop(el, dx, dy, main) {
+      if (still || !el.animate || (!dx && !dy)) return;
+      const dist = Math.hypot(dx, dy);
+      const h = main ? Math.min(70, 16 + dist * .32) : Math.min(14, 4 + dist * .2);
+      const dur = main ? Math.min(760, 420 + dist * .9) : 300;
+      const ease = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const frames = [];
+      for (let i = 0; i <= 18; i++) {
+        const t = i / 18, e = ease(t);
+        frames.push({ translate: `${(dx * (1 - e)).toFixed(1)}px ${(dy * (1 - e) - h * 4 * t * (1 - t)).toFixed(1)}px` });
+      }
+      el.getAnimations().forEach(a => a.cancel());
+      el.animate(frames, { duration: dur, easing: 'linear' });
+      if (main) {
+        el.animate([{ scale: '1 1' }, { scale: '1.14 .8', offset: .45 }, { scale: '.96 1.06', offset: .75 }, { scale: '1 1' }],
+          { duration: 260, delay: dur - 40, easing: 'ease-out' });
+      }
+    }
+
 
     function place(pid, where, instant) {
       if (!pawns[pid]) return;
@@ -778,6 +878,7 @@
         setTimeout(() => b.remove(), 1900);
       },
       focus(cat) {
+        // Mirni sjaj iza mjesta u kojem igrač piše (bez beskonačne animacije: karta se ne precrtava stalno).
         map.querySelectorAll('.m-place').forEach(g => g.classList.toggle('focus', g.dataset.k === cat));
       },
       /** Bodovi na karti: points[pid][cat] = broj. */
@@ -792,6 +893,10 @@
     };
   }
 
+  // Svaka kućica ima svoju boju krova (stalnu za isti profil).
+  const HOME_COLORS = ['#e5533d', '#2f6bff', '#1fa35a', '#9b5de5', '#f2a900', '#0f9fb5', '#e0478a', '#8a5a36'];
+  function homeColor(key) { return HOME_COLORS[hash(String(key)) % HOME_COLORS.length]; }
+
   function initial(name) {
     const n = String(name || '?').trim();
     const two = n.slice(0, 2).toLowerCase();
@@ -803,5 +908,5 @@
     return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&');
   }
 
-  return { W, H, HUB, PLACES, HOMES, ICONS, create, iconSvg, hash, homeSpots };
+  return { W, H, HUB, PLACES, HOMES, ICONS, create, iconSvg, hash, homeSpots, homeColor };
 });
