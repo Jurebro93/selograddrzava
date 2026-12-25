@@ -96,6 +96,16 @@
     auto: `<path class="o" d="M6 72V58q0-7 8-7l13-17q4-5 12-5h24q7 0 11 6l10 16q10 0 10 9v12z" fill="#e5332a"/><path class="o" d="M31 50l8-12h11v12zM56 50V38h9l8 12z" fill="#cfe6ff"/><circle class="o" cx="27" cy="73" r="10" fill="${INK}"/><circle class="o" cx="73" cy="73" r="10" fill="${INK}"/>`
   };
 
+  // Na karti most stoji na pravoj rijeci: kameni luk bez vlastite vode.
+  const MAP_ICONS = {
+    rijeka: `<path d="M8 74V60h14v14z" fill="#b8a27a"/><path d="M78 74V60h14v14z" fill="#b8a27a"/>` +
+      `<path class="o" d="M4 76V56Q50 30 96 56v20H82v-6Q50 40 18 70v6z" fill="#e3d3ad"/>` +
+      `<path d="M18 70Q50 40 82 70v-5Q50 34 18 65z" fill="#b59e74"/>` +
+      `<path class="o" d="M2 52Q50 24 98 52" fill="none"/>` +
+      `<path d="M30 46v-5M42 41v-5M58 41v-5M70 46v-5" stroke="#1b2140" stroke-width="3" stroke-linecap="round"/>` +
+      `<path class="o" d="M2 46Q50 18 98 46" fill="none"/>`
+  };
+
   const HUB_ICON = `<ellipse class="o" cx="50" cy="86" rx="42" ry="12" fill="#f0d79a"/><path d="M50 86V34" stroke="#7a5a3c" stroke-width="7"/><path class="o" d="M36 6h28l14 14v26L64 60H36L22 46V20z" fill="#e5332a"/><text x="50" y="39" text-anchor="middle" font-size="15" font-weight="900" fill="#fff" font-family="Nunito, sans-serif">START</text>`;
 
   function icon(key) { return ICONS[key] || ''; }
@@ -239,7 +249,7 @@
     [36, 340], [30, 300], [42, 252], [54, 204], [70, 156]
   ];
   const ISLET_BASE = [[888, 604], [900, 586], [920, 576], [944, 580], [962, 594], [970, 614], [958, 632], [936, 642], [910, 640], [892, 626]];
-  const ROCKS = [[62, 604, 9], [84, 622, 6], [328, 84, 6], [960, 540, 6], [40, 400, 6], [26, 380, 4], [870, 612, 5], [600, 656, 5]];
+  const ROCKS = [[30, 516, 8], [46, 534, 5], [328, 84, 6], [960, 540, 6], [40, 400, 6], [26, 380, 4], [870, 612, 5], [600, 656, 5]];
   const RIVER_PTS = [[270, 118], [286, 158], [282, 196], [300, 238], [305, 281], [290, 322], [299, 358], [276, 394], [262, 436], [241, 470], [236, 506], [212, 538], [190, 568]];
 
   // Polja i maslinici (središte, širina, visina, kut, vrsta).
@@ -393,7 +403,7 @@
       const a = rc[Math.max(0, i - 1)], b = rc[Math.min(rc.length - 1, i + 1)];
       const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
       const t = i / (rc.length - 1);
-      const w = 2 + t * 9 + (t > .86 ? (t - .86) * 70 : 0) + Math.sin(t * 19) * .8;
+      const w = 2 + t * 8.5 + (t > .9 ? (t - .9) * 45 : 0) + Math.sin(t * 19) * .8;
       left.push([q[0] - dy / len * w, q[1] + dx / len * w]);
       right.push([q[0] + dy / len * w, q[1] - dx / len * w]);
     });
@@ -589,7 +599,8 @@
   const PLAZA = { x: HUB.x, y: HUB.y + 28, rx: 54, ry: 18 };
   function pathPts(k) {
     const p = PLACES[k];
-    const ex = p.x - 4, ey = p.y + 37;
+    // staza do rijeke završava na istočnom kraju mosta
+    const ex = k === 'rijeka' ? p.x + 36 : p.x - 4, ey = k === 'rijeka' ? p.y + 17 : p.y + 37;
     const t0 = Math.atan2((ey - PLAZA.y) * PLAZA.rx, (ex - PLAZA.x) * PLAZA.ry);
     const sx = PLAZA.x + Math.cos(t0) * (PLAZA.rx - 4), sy = PLAZA.y + Math.sin(t0) * (PLAZA.ry - 2);
     const dx = ex - sx, dy = ey - sy;
@@ -704,11 +715,12 @@
       const p = PLACES[k];
       if (!p) return '';
       const gr = growth(p, levels && levels[k]) || { back: '', front: '' };
-      return `<g class="m-place" data-k="${k}"><ellipse class="m-focus" cx="${p.x}" cy="${p.y + 6}" rx="70" ry="58" fill="url(#k-glow)"/>${gr.back}` +
+      const pad = MAP_ICONS[k] ? '' :
         `<ellipse cx="${p.x - 2}" cy="${p.y + 38}" rx="60" ry="15" fill="#c9b384"/>` +
         `<ellipse cx="${p.x - 2}" cy="${p.y + 36.5}" rx="59" ry="14" fill="#ecdfba"/>` +
-        `<ellipse cx="${p.x + 8}" cy="${p.y + 37}" rx="38" ry="8" fill="${C.shadow}" fill-opacity=".26"/>` +
-        `<g class="ic" transform="translate(${p.x - 44} ${p.y - 48}) scale(.88)">${icon(k)}</g>${gr.front}</g>`;
+        `<ellipse cx="${p.x + 8}" cy="${p.y + 37}" rx="38" ry="8" fill="${C.shadow}" fill-opacity=".26"/>`;
+      return `<g class="m-place" data-k="${k}"><ellipse class="m-focus" cx="${p.x}" cy="${p.y + 6}" rx="70" ry="58" fill="url(#k-glow)"/>${gr.back}${pad}` +
+        `<g class="ic" transform="translate(${p.x - 44} ${p.y - 48}) scale(.88)">${MAP_ICONS[k] || icon(k)}</g>${gr.front}</g>`;
     }).join('');
   }
 
