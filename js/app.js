@@ -252,7 +252,7 @@
     S.slot = slot;
     S.pending = null;
     const adding = slot !== 0;
-    $('login-slot').textContent = `Igrač ${adding ? S.players.length + 1 : 1}`;
+    $('login-slot').textContent = adding ? `Prijava igrača ${S.players.length + 1}` : '';
     $('login-title').textContent = adding ? 'Tko se pridružuje?' : 'Tko igra?';
     const taken = new Set(adding ? humans().map(p => p.key) : []);
     S.recent = store.recentUsers().filter(u => !taken.has(u.key));
@@ -781,7 +781,7 @@
       `<span class="st" data-k="${k}" title="${esc(CAT[k].label)}">${M.iconSvg(k)}<span class="sd${S.players.length > 3 ? ' two' : ''}">` +
       S.players.map((p, pi) => `<i data-p="${esc(p.id)}" style="--pc:${COLORS[pi]}"></i>`).join('') + '</span></span>').join('');
     $('stop-btn').disabled = true;
-    $('stop-hint').textContent = 'STOP smiješ viknuti tek kad popuniš sva polja.';
+    $('stop-hint').textContent = `Popunjeno 0 od ${rec.categories.length}. STOP kad popuniš sva polja.`;
     c.turnLimit = c.turnLimit || c.limitMs;
     setTimer(1, c.turnLimit);
     $('quit-round').textContent = c.online ? 'Izađi iz sobe' : 'Prekini igru';
@@ -978,7 +978,7 @@
     $('stop-btn').disabled = !all || !S.timer;
     $('stop-hint').textContent = all
       ? 'Sve je popunjeno – viči STOP!'
-      : `Popunjeno ${filled} od ${inputs.length}. STOP smiješ viknuti tek kad popuniš sva polja.`;
+      : `Popunjeno ${filled} od ${inputs.length}. STOP kad popuniš sva polja.`;
   }
 
   $('answer-form').addEventListener('input', e => {
@@ -1349,9 +1349,9 @@
     }
     const achLines = checkAchievements(humans(), { toast: false });
     $('final-ach').hidden = !achLines.length && !grown.length;
-    $('final-ach').innerHTML = (achLines.length ? `<b>${achLines.length === 1 ? 'Novo postignuće' : 'Nova postignuća'}:</b> ${esc(achLines.join(', '))}` : '') +
-      (achLines.length && grown.length ? '<br>' : '') +
-      (grown.length ? `<b>Otok raste:</b> ${esc(grown.join(' · '))}` : '');
+    $('final-ach').innerHTML = (achLines.length ? `<b>${achLines.length === 1 ? 'Novo postignuće' : 'Nova postignuća'}</b>` +
+      `<span class="ach-chips">${achLines.map(l => `<span class="ach-chip">${achIcon(l.id)}${esc(l.text)}</span>`).join('')}</span>` : '') +
+      (grown.length ? `<p class="ach-grow"><b>Otok raste:</b> ${esc(grown.join(' · '))}</p>` : '');
     $('final-learned').hidden = !learnedNames.length;
     $('final-learned').textContent = learnedNames.length ? `Naučeno kroz igru: ${learnedNames.join(', ')}` : '';
 
@@ -1427,22 +1427,27 @@
     const letters = Object.values(st.letters).sort((x, y) => ALPHABET.indexOf(x.letter) - ALPHABET.indexOf(y.letter));
     const RES = { win: 'pobjeda', draw: 'neriješeno', loss: 'poraz' };
 
+    const group = (title, head, rows) => `<section class="sg"><h3>${title}</h3><p class="sg-head">${head}</p>` +
+      `<dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`;
     $('stats-body').innerHTML =
-      figures([
-        [st.games, plural(st.games, 'igra', 'igre', 'igara')],
-        [`${st.wins} · ${st.draws} · ${st.losses}`, 'pobjede · neriješeno · porazi'],
-        [st.winRate + '%', 'postotak pobjeda'],
-        [st.avgRound, 'prosjek bodova po rundi'],
-        [st.bestGame.points, 'najbolja igra'],
-        [`${st.bestRound.points} (${st.bestRound.letter})`, 'najbolja runda (slovo)'],
-        [st.streak, `pobjeda zaredom · rekord ${st.bestStreak}`],
-        [st.stops, 'puta viknut STOP'],
-        [st.avgTimeSec != null ? num(st.avgTimeSec) + ' s' : '–', 'prosječno vrijeme pisanja'],
-        [st.fastestCategory ? label(st.fastestCategory) : '–', 'najbrže pronalaziš'],
-        [st.validRate + '%', 'točnih odgovora'],
-        [st.distinctWords, 'različitih riječi']
-      ].concat(st.bigGames ? [[st.bigGames, 'igara s 3 ili više igrača']] : [])
-        .concat([[st.learned, plural(st.learned, 'riječ naučena kroz igru', 'riječi naučene kroz igru', 'riječi naučenih kroz igru')]])) +
+      `<div class="sgs">` +
+      group('Igre', `<b>${st.games}</b> ${plural(st.games, 'odigrana igra', 'odigrane igre', 'odigranih igara')}`, [
+        ['Pobjede', `${st.wins} <small>${st.winRate}%</small>`],
+        ['Neriješeno · porazi', `${st.draws} · ${st.losses}`],
+        ['Niz pobjeda', `${st.streak} <small>rekord ${st.bestStreak}</small>`]
+      ].concat(st.bigGames ? [['Igre s 3 ili više igrača', st.bigGames]] : [])) +
+      group('Bodovi', `<b>${num(st.avgRound)}</b> u prosjeku po rundi`, [
+        ['Najbolja igra', st.bestGame.points],
+        ['Najbolja runda', `${st.bestRound.points} <small>slovo ${esc(st.bestRound.letter)}</small>`],
+        ['Prvi STOP', `${st.stops}×`]
+      ]) +
+      group('Brzina', `<b>${st.avgTimeSec != null ? num(st.avgTimeSec) + ' s' : '–'}</b> pisanja po rundi, u prosjeku`, [
+        ['Najbrže pronalaziš', st.fastestCategory ? esc(label(st.fastestCategory)) : '–']
+      ]) +
+      group('Riječi', `<b>${st.distinctWords}</b> ${plural(st.distinctWords, 'različita riječ', 'različite riječi', 'različitih riječi')}`, [
+        ['Točnih odgovora', st.validRate + '%'],
+        ['Naučeno kroz igru', st.learned]
+      ]) + '</div>' +
       (st.learnedWords.length ? sec('Naučeno kroz igru', 'Riječi koje je igra pokazala nakon runde, a poslije su točno upisane u igri.',
         `<div class="wchips">${st.learnedWords.map(w => `<span class="wchip mine">${esc(w.word)} <small>${esc(label(w.category))}</small></span>`).join('')}</div>`) : '') +
       sec('Kategorije', 'Prosjek bodova po kategoriji (najviše 15) i koliko ti u prosjeku treba da pronađeš riječ.',
@@ -2574,6 +2579,13 @@
    * Zapiše nova postignuća. silent: samo zapiše (npr. igre stigle s poslužitelja), bez obavijesti.
    * Vraća popis poruka "ime: naslov" za nova postignuća.
    */
+  // Ikona postignuća: vlastita ili ikona kategorije s karte.
+  function achIcon(id) {
+    const reuse = { putnik: 'grad', zoolog: 'zivotinja' };
+    return reuse[id] ? M.iconSvg(reuse[id]) : window.Ikone ? window.Ikone.svg(id) : '';
+  }
+  const FLAME = () => (window.Ikone ? window.Ikone.svg('flame', 'ic flame') : '');
+
   function checkAchievements(who, opts) {
     const people = (Array.isArray(who) ? who : [who]).filter(p => p && !p.bot && !p.net);
     const silent = !!(opts && opts.silent);
@@ -2587,11 +2599,12 @@
       if (!fresh.length && known) continue;
       fresh.forEach(a => { u[a.id] = Date.now(); });
       store.setPref('ach.' + p.id, u);
-      fresh.forEach(a => lines.push(`${a.icon} ${a.title}${many ? ` (${p.name})` : ''}`));
+      fresh.forEach(a => lines.push({ id: a.id, text: `${a.title}${many ? ` (${p.name})` : ''}` }));
     }
     if (!silent && lines.length && opts && opts.toast === false) setTimeout(() => sfx('achieve'), 1100);
     else if (!silent && lines.length) {
-      const shown = lines.length > 3 ? lines.slice(0, 3).join(', ') + ` i još ${lines.length - 3}` : joinNames(lines);
+      const names = lines.map(l => l.text);
+      const shown = names.length > 3 ? names.slice(0, 3).join(', ') + ` i još ${names.length - 3}` : joinNames(names);
       toast(`${lines.length === 1 ? 'Novo postignuće' : 'Nova postignuća'}: ${shown}`, 6000);
       sfx('achieve');
     }
@@ -2627,7 +2640,7 @@
     $('ach-count').textContent = `(${done} od ${list.length})`;
     list.sort((a, b) => (b.done - a.done) || (b.have / b.need - a.have / a.need));
     $('ach-list').innerHTML = list.map(a =>
-      `<div class="ach${a.done ? ' done' : ''}"><span class="ai" aria-hidden="true">${a.icon}</span><b>${esc(a.title)}</b>` +
+      `<div class="ach${a.done ? ' done' : ''}"><span class="ai">${achIcon(a.id)}</span><b>${esc(a.title)}</b>` +
       `<small>${esc(a.desc)}${a.done && unlocked[a.id] ? ` · ${esc(new Date(unlocked[a.id]).toLocaleDateString('hr-HR'))}` : ''}</small>` +
       `<div class="meter" role="img" aria-label="${a.have} od ${a.need}"><i style="width:${Math.round(a.have / a.need * 100)}%"></i></div></div>`).join('');
     show('s-ach');
@@ -2688,7 +2701,7 @@
       'Slovo se otkriva kad kreneš. Točna riječ vrijedi 10 bodova, a riječ koju prihvati sudac 5. Kad su sva polja točna, svake 3 preostale sekunde donose još 1 bod.';
     $('dl-cats').innerHTML = d.categories.map(k => `<span class="chip">${M.iconSvg(k)}${esc(CAT[k].label)}</span>`).join('');
     const s = dailyStreakNow(me.id);
-    $('dl-streak').textContent = s ? `🔥 Niz: ${s} ${plural(s, 'dan', 'dana', 'dana')} zaredom. Igraj danas da ga nastaviš.` : 'Igraj svaki dan i skupljaj niz dana zaredom.';
+    $('dl-streak').innerHTML = s ? `${FLAME()}Niz: ${s} ${plural(s, 'dan', 'dana', 'dana')} zaredom. Igraj danas da ga nastaviš.` : 'Igraj svaki dan i skupljaj niz dana zaredom.';
     // Možda je današnji pokušaj već odigran na drugom uređaju.
     const token = tokens[me.id];
     if (remote && token) {
@@ -2697,7 +2710,7 @@
         mergeServerDays(me.id, b.dani, d.day);
         if (!$('s-daily').hidden && !$('dl-intro').hidden) {
           const n = dailyStreakNow(me.id);
-          if (n) $('dl-streak').textContent = `🔥 Niz: ${n} ${plural(n, 'dan', 'dana', 'dana')} zaredom. Igraj danas da ga nastaviš.`;
+          if (n) $('dl-streak').innerHTML = `${FLAME()}Niz: ${n} ${plural(n, 'dan', 'dana', 'dana')} zaredom. Igraj danas da ga nastaviš.`;
         }
         if (!b.ja) return;
         const local = dailyLog(me.id)[d.day];
@@ -2815,7 +2828,7 @@
     $('dl-result').innerHTML =
       `<div class="dl-score"><b>${num(mine.points || 0)}</b><span>${plural(mine.points || 0, 'bod', 'boda', 'bodova')}` +
       `${mine.bonus ? ` · od toga ${mine.bonus} za brzinu` : ''}${mine.ms ? ` · ${Math.max(1, Math.round(mine.ms / 1000))} s` : ''}</span></div>` +
-      (s ? `<p class="dl-streak-line">🔥 ${s} ${plural(s, 'dan', 'dana', 'dana')} zaredom</p>` : '') + note +
+      (s ? `<p class="dl-streak-line">${FLAME()}${s} ${plural(s, 'dan', 'dana', 'dana')} zaredom</p>` : '') + note +
       (rows ? `<div class="dl-rows">${rows}</div>` : '') +
       '<h2>Ljestvica dana</h2><div id="dl-board"><p class="muted">Učitavam…</p></div>' +
       (learn.length ? `<h2>Moglo je i</h2><ul class="fact-list">${learn.map(([k, w]) => {
@@ -3043,8 +3056,8 @@
     const streak = dailyStreakNow(me.id);
     $('go-daily').classList.toggle('hot', !(today && (today.done || today.started)));
     $('daily-tile-text').textContent = today && today.done
-      ? `Danas: ${today.points != null ? today.points + ' ' + plural(today.points, 'bod', 'boda', 'bodova') : 'odigrano'}${streak ? ` · 🔥 ${streak}` : ''}`
-      : streak ? `🔥 ${streak} ${plural(streak, 'dan', 'dana', 'dana')} zaredom – nastavi niz` : 'Isto slovo za sve, jedan pokušaj';
+      ? `Danas: ${today.points != null ? today.points + ' ' + plural(today.points, 'bod', 'boda', 'bodova') : 'odigrano'}${streak ? ` · niz ${streak} ${plural(streak, 'dan', 'dana', 'dana')}` : ''}`
+      : streak ? `Niz: ${streak} ${plural(streak, 'dan', 'dana', 'dana')} zaredom – nastavi ga` : 'Isto slovo za sve, jedan pokušaj';
     const ach = A.compute(me.id, store.gamesFor(me.id), achExtra(me.id));
     const nc = countryCount(me.id);
     $('atlas-tile-text').textContent = nc ? `${nc} ${plural(nc, 'država', 'države', 'država')} na karti svijeta` : 'Tvoje države na karti svijeta';

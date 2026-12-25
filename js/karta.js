@@ -11,14 +11,14 @@
   'use strict';
 
   const W = 1000, H = 660;
-  const HUB = { x: 500, y: 392 };
+  const HUB = { x: 500, y: 386 };
 
   // Položaj svakog mjesta (središte ikone) u koordinatama karte.
   const PLACES = {
-    planina: { x: 215, y: 138 }, zivotinja: { x: 410, y: 128 }, boja: { x: 600, y: 122 }, drzava: { x: 795, y: 148 },
-    tijelo: { x: 118, y: 285 }, rijeka: { x: 305, y: 282 }, hrana: { x: 500, y: 242 }, grad: { x: 690, y: 272 }, sport: { x: 875, y: 298 },
-    selo: { x: 160, y: 432 }, biljka: { x: 345, y: 428 }, zanimanje: { x: 668, y: 428 }, stvar: { x: 862, y: 452 },
-    prezime: { x: 292, y: 556 }, musko: { x: 432, y: 545 }, zensko: { x: 578, y: 545 }, auto: { x: 742, y: 556 }
+    planina: { x: 226, y: 150 }, zivotinja: { x: 414, y: 141 }, boja: { x: 596, y: 136 }, drzava: { x: 783, y: 159 },
+    tijelo: { x: 133, y: 288 }, rijeka: { x: 305, y: 281 }, hrana: { x: 500, y: 252 }, grad: { x: 682, y: 276 }, sport: { x: 858, y: 298 },
+    selo: { x: 174, y: 431 }, biljka: { x: 351, y: 427 }, zanimanje: { x: 661, y: 427 }, stvar: { x: 846, y: 449 },
+    prezime: { x: 302, y: 540 }, musko: { x: 434, y: 532 }, zensko: { x: 574, y: 532 }, auto: { x: 726, y: 540 }
   };
 
   // Rezervna mjesta za kućice igrača (ako na karti nema dovoljno slobodnog prostora).
@@ -27,15 +27,10 @@
     { x: 690, y: 200 }, { x: 150, y: 532 }, { x: 236, y: 362 }, { x: 860, y: 380 }
   ];
 
-  // Grubi obris otoka (nešto uži od nacrtanog) da kućice ne završe u moru.
-  const LAND = [[160, 140], [420, 105], [730, 100], [920, 215], [930, 450], [765, 585], [475, 595], [185, 560], [100, 375]];
+  // Kućice igrača moraju stajati na kopnu (provjera na pravoj obali otoka).
   function onLand(x, y) {
-    let inside = false;
-    for (let i = 0, j = LAND.length - 1; i < LAND.length; j = i++) {
-      const [xi, yi] = LAND[i], [xj, yj] = LAND[j];
-      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-    }
-    return inside;
+    const t = buildTerrain();
+    return inPoly(x, y, t.coast) && distPts(x, y, t.coast) > 26;
   }
 
   const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
@@ -127,43 +122,498 @@
     return h >>> 0;
   }
 
-  const ISLAND = 'M140 120C210 60 330 55 420 80C510 40 650 45 730 75C830 55 935 105 945 205C975 290 945 370 955 450C965 545 870 615 770 610C665 630 565 600 475 620C370 640 255 625 175 585C90 545 55 460 72 375C45 290 65 190 140 120Z';
-  const ISLET = 'M880 610c10-22 52-26 70-10 16 14 4 36-22 40-28 4-56-8-48-30z';
-  const RIVER = 'M250 162C285 215 300 245 305 282C312 335 255 362 248 422C242 482 228 540 208 612';
-  const TREES = [[352, 182], [462, 182], [478, 100], [346, 92], [560, 196], [92, 372], [112, 478], [222, 506], [612, 410], [806, 236], [926, 372], [520, 470], [760, 470], [420, 610], [640, 610], [185, 300], [910, 520], [380, 360]];
-  const FIELDS = [[394, 486, -12], [616, 478, 8], [772, 428, -6]];
-  const MOUNTS = [[118, 190, 34], [322, 106, 30], [276, 186, 26]];
+  /* ---------- Teren: jadranski otok ----------
+   * Sve se računa jednom (stabilni slučajni brojevi) i sprema; svaka karta
+   * zatim samo bira koja stabla i staze crta za odabrane kategorije.
+   * Svjetlo pada odozgo slijeva: svijetle strane lijevo, sjene dolje desno. */
+  const f1 = v => Math.round(v * 10) / 10;
 
-  function terrain() {
-    const r = rng(7);
-    const waves = Array.from({ length: 34 }, () => {
-      const x = Math.round(r() * W), y = Math.round(r() * H);
-      return `<path class="m-wave" d="M${x} ${y}q8-7 16 0t16 0"/>`;
-    }).join('');
-    const trees = TREES.map(([x, y]) =>
-      `<g class="m-tree-g"><path class="m-trunk" d="M${x} ${y + 6}v12"/><circle class="m-tree" cx="${x}" cy="${y}" r="15"/><circle class="m-tree2" cx="${x - 5}" cy="${y - 5}" r="6"/></g>`).join('');
-    const fields = FIELDS.map(([x, y, a]) =>
-      `<g transform="rotate(${a} ${x} ${y})"><rect class="m-field" x="${x - 34}" y="${y - 18}" width="68" height="36" rx="5"/>` +
-      `<path class="m-field-line" d="M${x - 26} ${y - 18}v36M${x - 13} ${y - 18}v36M${x} ${y - 18}v36M${x + 13} ${y - 18}v36M${x + 26} ${y - 18}v36"/></g>`).join('');
-    const mounts = MOUNTS.map(([x, y, s]) =>
-      `<path class="m-mount" d="M${x - s} ${y + s * .7}L${x} ${y - s * .8}L${x + s} ${y + s * .7}Z"/><path class="m-snow" d="M${x - s * .3} ${y - s * .3}L${x} ${y - s * .8}L${x + s * .3} ${y - s * .3}Z"/>`).join('');
-    const compass = `<g transform="translate(940 62)" class="m-compass"><circle r="34"/><path d="M0-30L8 0 0 30-8 0z"/><path class="m-compass-n" d="M0-30L8 0H-8z"/><text y="-38" text-anchor="middle">S</text></g>`;
-    const boat = `<g transform="translate(70 600)" class="m-boat"><path d="M-30 0h60l-10 14h-40z"/><path class="m-sail" d="M0-2V-46L26-6z"/></g>`;
-    return `<rect class="m-sea" width="${W}" height="${H}"/>${waves}` +
-      `<path class="m-sand" d="${ISLAND}"/><path class="m-land" d="${ISLAND}"/><path class="m-shore" d="${ISLAND}"/>` +
-      `<path class="m-sand" d="${ISLET}" style="stroke-width:14"/><path class="m-land" d="${ISLET}"/><path class="m-shore" d="${ISLET}"/>` +
-      `${fields}<path class="m-river" d="${RIVER}"/>${mounts}${trees}${compass}${boat}`;
+  // Midpoint displacement: prirodno nazubljena obala od grubog obrisa.
+  function fractal(pts, seed, iterations, rough, closed = true) {
+    const r = rng(seed);
+    let p = pts.map(q => q.slice());
+    let amp = rough;
+    for (let it = 0; it < iterations; it++) {
+      const out = [];
+      const n = closed ? p.length : p.length - 1;
+      for (let i = 0; i < n; i++) {
+        const a = p[i], b = p[(i + 1) % p.length];
+        out.push(a);
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const len = Math.hypot(dx, dy) || 1;
+        const off = (r() * 2 - 1) * amp * Math.min(1, len / 50);
+        out.push([(a[0] + b[0]) / 2 - dy / len * off, (a[1] + b[1]) / 2 + dx / len * off]);
+      }
+      if (!closed) out.push(p[p.length - 1]);
+      p = out;
+      amp *= 0.56;
+    }
+    return p;
+  }
+
+  // Catmull-Rom → kubni Bézier.
+  function smooth(p, closed = true) {
+    const n = p.length;
+    let d = `M${f1(p[0][0])} ${f1(p[0][1])}`;
+    const at = i => closed ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))];
+    const last = closed ? n : n - 1;
+    for (let i = 0; i < last; i++) {
+      const p0 = at(i - 1), q1 = at(i), q2 = at(i + 1), p3 = at(i + 2);
+      d += `C${f1(q1[0] + (q2[0] - p0[0]) / 6)} ${f1(q1[1] + (q2[1] - p0[1]) / 6)} ` +
+        `${f1(q2[0] - (p3[0] - q1[0]) / 6)} ${f1(q2[1] - (p3[1] - q1[1]) / 6)} ${f1(q2[0])} ${f1(q2[1])}`;
+    }
+    return closed ? d + 'Z' : d;
+  }
+
+  // Točke uzduž glatke krivulje (za rijeku i staze).
+  function spline(pts, step) {
+    const out = [];
+    const n = pts.length;
+    const at = i => pts[Math.max(0, Math.min(n - 1, i))];
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+      const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      const k = Math.max(2, Math.ceil(len / step));
+      for (let j = 0; j < k; j++) {
+        const t = j / k, t2 = t * t, t3 = t2 * t;
+        const c = (a, b, c2, d) => 0.5 * ((2 * b) + (-a + c2) * t + (2 * a - 5 * b + 4 * c2 - d) * t2 + (-a + 3 * b - 3 * c2 + d) * t3);
+        out.push([c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1])]);
+      }
+    }
+    out.push(pts[n - 1].slice());
+    return out;
+  }
+
+  function inPoly(x, y, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  const distPts = (x, y, pts) => pts.reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y)), Infinity);
+
+  // Grubi obris otoka (u smjeru kazaljke na satu, od sjeverozapada).
+  const COAST_BASE = [
+    [92, 118], [132, 96], [180, 78], [236, 70], [284, 82], [318, 108], [350, 92], [380, 64], [444, 60], [500, 46],
+    [560, 56], [620, 50], [690, 54], [742, 66], [792, 84], [836, 92], [866, 118], [884, 160], [926, 190], [958, 236],
+    [968, 292], [958, 344], [922, 368], [902, 392], [930, 420], [958, 458], [960, 506], [930, 540], [896, 560], [866, 590],
+    [842, 626], [800, 640], [744, 628], [690, 642], [620, 634], [556, 646], [480, 640], [404, 646], [348, 632], [290, 626],
+    [244, 612], [212, 588], [188, 556], [150, 548], [110, 530], [80, 498], [64, 456], [76, 414], [96, 384], [66, 362],
+    [36, 340], [30, 300], [42, 252], [54, 204], [70, 156]
+  ];
+  const ISLET_BASE = [[892, 600], [916, 578], [950, 584], [968, 612], [950, 636], [914, 640], [890, 624]];
+  const ROCKS = [[62, 604, 9], [84, 622, 6], [328, 84, 6], [960, 540, 6], [40, 400, 6], [26, 380, 4], [870, 612, 5], [600, 656, 5]];
+  const RIVER_PTS = [[270, 118], [280, 168], [296, 222], [305, 281], [296, 340], [266, 404], [244, 470], [218, 526], [196, 562]];
+
+  // Polja i maslinici (središte, širina, visina, kut, vrsta).
+  const FIELDS = [
+    { x: 410, y: 336, w: 64, h: 40, a: -10, kind: 'wheat' },
+    { x: 592, y: 334, w: 70, h: 40, a: 8, kind: 'vine' },
+    { x: 226, y: 352, w: 54, h: 36, a: -14, kind: 'lavender' },
+    { x: 772, y: 362, w: 66, h: 40, a: 6, kind: 'lavender' },
+    { x: 108, y: 500, w: 58, h: 38, a: 18, kind: 'wheat' },
+    { x: 510, y: 476, w: 46, h: 28, a: 0, kind: 'vine' }
+  ];
+  // Brda: x, y (podnožje), širina, visina, vrsta.
+  const HILLS = [
+    [104, 226, 84, 70, 'rock'], [150, 206, 70, 50, 'rock'], [72, 236, 50, 34, 'green'],
+    [508, 106, 86, 34, 'green'], [904, 238, 70, 36, 'green'], [430, 600, 70, 26, 'green']
+  ];
+
+  const C = {
+    deep: '#1d5aa6', deep2: '#2a74bf', mid: '#3c95d3', shallow: '#56bfdf', reef: '#7fdcdf', foam: '#eafcff',
+    line: '#7fb6e6', cliff: '#b98f5a', cliffDark: '#9a7344', rim: '#efe6cf', beach: '#f2deaa',
+    grass: '#b4cf6e', grassLight: '#c9de86', grassDark: '#9cbd5e', tuft: '#6f9440',
+    shadow: '#47662f', river: '#5cc0e2', riverLight: '#a9e6f2', riverEdge: '#3b9ccd',
+    path: '#f1e3bd', pathEdge: '#cdb685', wall: '#ece5d2', wallShadow: '#8d9a62'
+  };
+
+  function hillSvg([x, y, w, h, kind]) {
+    const l = x - w / 2, rr = x + w / 2, top = y - h;
+    const body = `M${l} ${y}C${l + w * .2} ${top + h * .3} ${x - w * .14} ${top} ${x} ${top}C${x + w * .16} ${top} ${rr - w * .2} ${top + h * .32} ${rr} ${y}Z`;
+    const lit = `M${l} ${y}C${l + w * .2} ${top + h * .3} ${x - w * .14} ${top} ${x} ${top}C${x - w * .04} ${top + h * .42} ${x - w * .12} ${y - h * .25} ${x + w * .04} ${y}Z`;
+    let out = `<ellipse cx="${f1(x + w * .14)}" cy="${y + 2}" rx="${f1(w * .54)}" ry="${f1(h * .1 + 3)}" fill="${C.shadow}" fill-opacity=".24"/>`;
+    if (kind === 'rock') {
+      // vapnenački vrh i zelene padine
+      const cap = `M${f1(x - w * .27)} ${f1(top + h * .42)}C${f1(x - w * .14)} ${f1(top + h * .12)} ${f1(x - w * .07)} ${top} ${x} ${top}C${f1(x + w * .08)} ${top} ${f1(x + w * .18)} ${f1(top + h * .16)} ${f1(x + w * .3)} ${f1(top + h * .44)}` +
+        `l${f1(-w * .07)} ${f1(h * .06)}l${f1(-w * .06)} ${f1(-h * .07)}l${f1(-w * .07)} ${f1(h * .09)}l${f1(-w * .07)} ${f1(-h * .06)}l${f1(-w * .08)} ${f1(h * .07)}z`;
+      out += `<path d="${body}" fill="#88ab55"/><path d="${lit}" fill="#a8c76f"/>` +
+        `<path d="${cap}" fill="#c3bcaa"/>` +
+        `<path d="M${f1(x - w * .27)} ${f1(top + h * .42)}C${f1(x - w * .14)} ${f1(top + h * .12)} ${f1(x - w * .07)} ${top} ${x} ${top}C${f1(x - w * .03)} ${f1(top + h * .2)} ${f1(x - w * .09)} ${f1(top + h * .36)} ${f1(x - w * .12)} ${f1(top + h * .47)}l${f1(-w * .07)} ${f1(-h * .06)}z" fill="#ebe6d8"/>`;
+    } else {
+      out += `<path d="${body}" fill="#97b95f"/><path d="${lit}" fill="#b6d27c"/>`;
+    }
+    return out;
+  }
+
+  function fieldSvg(fd, r) {
+    const { x, y, w, h, a, kind } = fd;
+    const j = () => (r() - .5) * 5;
+    const q = [[-w / 2 + j(), -h / 2 + j()], [w / 2 + j(), -h / 2 + j()], [w / 2 + j(), h / 2 + j()], [-w / 2 + j(), h / 2 + j()]];
+    const poly = q.map(v => `${f1(v[0])} ${f1(v[1])}`).join('L');
+    const id = `k-f${Math.round(x)}${Math.round(y)}`;
+    let rows = '', fill;
+    if (kind === 'wheat') {
+      fill = '#e8c463';
+      for (let i = 1; i < 8; i++) rows += `M${f1(-w / 2 + i * w / 8)} ${-h / 2 - 4}v${h + 8}`;
+      rows = `<path d="${rows}" stroke="#d1a443" stroke-width="2" stroke-linecap="round"/>`;
+    } else if (kind === 'lavender') {
+      fill = '#cdb88b';
+      for (let i = 0; i < 5; i++) rows += `M${-w / 2 - 4} ${f1(-h / 2 + 5 + i * (h - 10) / 4)}H${w / 2 + 4}`;
+      rows = `<path d="${rows}" stroke="#8f74c4" stroke-width="5.4" stroke-linecap="round"/>` +
+        `<path d="${rows}" stroke="#b9a3ea" stroke-width="2" stroke-linecap="round" transform="translate(0 -1.2)"/>`;
+    } else {
+      fill = '#cfb581';
+      for (let i = 0; i < 5; i++) rows += `M${-w / 2 - 4} ${f1(-h / 2 + 5 + i * (h - 10) / 4)}H${w / 2 + 4}`;
+      rows = `<path d="${rows}" stroke="#6a9640" stroke-width="4.6" stroke-linecap="round" stroke-dasharray="0.1 6.4"/>`;
+    }
+    const wall = q.map(v => [v[0] * 1 + Math.sign(v[0]) * 4, v[1] + Math.sign(v[1]) * 4]);
+    const wallD = smooth(fractal(wall, Math.round(x * 7 + y), 2, 1.6), true).replace(/C/g, 'C');
+    EXTRA_DEFS.push(`<clipPath id="${id}"><path d="M${poly}Z" transform="translate(${x} ${y}) rotate(${a})"/></clipPath>`);
+    return `<g transform="translate(${x} ${y}) rotate(${a})">` +
+      `<path d="M${poly}Z" fill="${fill}"/></g><g clip-path="url(#${id})"><g transform="translate(${x} ${y}) rotate(${a})">${rows}</g></g>` +
+      `<g transform="translate(${x} ${y}) rotate(${a})">` +
+      `<path d="${wallD}" fill="none" stroke="${C.wallShadow}" stroke-opacity=".5" stroke-width="3.2" transform="translate(.8 1.4)"/>` +
+      `<path d="${wallD}" fill="none" stroke="${C.wall}" stroke-width="2.6"/></g>`;
+  }
+
+  // Stabla: čempres, pinija, hrast, maslina. (x, y) je podnožje debla.
+  function treeSvg(kind, x, y, s, r) {
+    const sh = (cx, rx, ry) => `<ellipse cx="${f1(cx)}" cy="${f1(y + 1)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="${C.shadow}" fill-opacity=".3"/>`;
+    if (kind === 'cypress') {
+      const h = (26 + r() * 12) * s, w = (5.4 + r() * 1.4) * s;
+      return sh(x + w * .9, w * 1.5, 2.6 * s) +
+        `<path d="M${f1(x)} ${f1(y)}C${f1(x - w * 1.1)} ${f1(y - h * .3)} ${f1(x - w * .5)} ${f1(y - h * .82)} ${f1(x)} ${f1(y - h)}C${f1(x + w * .5)} ${f1(y - h * .82)} ${f1(x + w * 1.1)} ${f1(y - h * .3)} ${f1(x)} ${f1(y)}Z" fill="#2c6338"/>` +
+        `<path d="M${f1(x - w * .1)} ${f1(y - 2)}C${f1(x - w * 1)} ${f1(y - h * .32)} ${f1(x - w * .48)} ${f1(y - h * .8)} ${f1(x)} ${f1(y - h)}C${f1(x - w * .12)} ${f1(y - h * .7)} ${f1(x - w * .42)} ${f1(y - h * .35)} ${f1(x - w * .1)} ${f1(y - 2)}Z" fill="#4c8c4a"/>`;
+    }
+    if (kind === 'fir') {
+      // crni bor: stožasta krošnja u slojevima
+      const h = (24 + r() * 9) * s, w = (8.5 + r() * 2) * s;
+      const tier = (k, c, c2) => {
+        const ty = y - h * (k * .3 + .22), tw = w * (1 - k * .22), th = h * .42;
+        return `<path d="M${f1(x - tw)} ${f1(ty)}L${f1(x)} ${f1(ty - th)}L${f1(x + tw)} ${f1(ty)}Q${f1(x)} ${f1(ty + 3 * s)} ${f1(x - tw)} ${f1(ty)}Z" fill="${c}"/>` +
+          `<path d="M${f1(x - tw)} ${f1(ty)}L${f1(x)} ${f1(ty - th)}L${f1(x - tw * .1)} ${f1(ty + 1.5 * s)}Q${f1(x - tw * .5)} ${f1(ty + 1.6 * s)} ${f1(x - tw)} ${f1(ty)}Z" fill="${c2}"/>`;
+      };
+      return sh(x + w * .8, w * 1.3, 2.8 * s) +
+        `<path d="M${f1(x)} ${f1(y)}v${f1(-h * .25)}" stroke="#6e5034" stroke-width="${f1(2.6 * s)}" stroke-linecap="round"/>` +
+        tier(0, '#24583a', '#3a7a4a') + tier(1, '#2a6240', '#45875a') + tier(2, '#306a45', '#509463');
+    }
+    if (kind === 'pine') {
+      // pinija: ravna, razlomljena krošnja na kosom deblu
+      const lean = (r() - .45) * 7 * s, h = (17 + r() * 6) * s, rx = (11 + r() * 4) * s, ry = rx * .46;
+      const cx = x + lean, cy = y - h;
+      const lump = (dx, dy, k, c) => `<ellipse cx="${f1(cx + dx * rx)}" cy="${f1(cy + dy * ry)}" rx="${f1(rx * k)}" ry="${f1(ry * k * 1.05)}" fill="${c}"/>`;
+      return sh(x + rx * .6, rx * 1.1, ry * .55) +
+        `<path d="M${f1(x)} ${f1(y)}Q${f1(x + lean * .15)} ${f1(y - h * .55)} ${f1(cx)} ${f1(cy + ry * .4)}" stroke="#6e5034" stroke-width="${f1(3 * s)}" fill="none" stroke-linecap="round"/>` +
+        lump(-.45, .15, .62, '#2f6a3b') + lump(.42, .18, .66, '#2b6236') + lump(0, -.05, .78, '#3a7742') +
+        lump(-.35, -.32, .45, '#5c9750') + lump(.18, -.42, .36, '#6ea85c');
+    }
+    if (kind === 'olive') {
+      const rad = (5.6 + r() * 2) * s, cy = y - rad * .95;
+      return sh(x + rad * .7, rad * 1.15, rad * .4) +
+        `<path d="M${f1(x - .6 * s)} ${f1(y)}q${f1(1.4 * s)} ${f1(-rad * .35)} ${f1(.4 * s)} ${f1(-rad * .6)}" stroke="#6f5a40" stroke-width="${f1(2.2 * s)}" fill="none" stroke-linecap="round"/>` +
+        `<circle cx="${f1(x - rad * .45)}" cy="${f1(cy + rad * .1)}" r="${f1(rad * .7)}" fill="#7c9a5c"/>` +
+        `<circle cx="${f1(x + rad * .5)}" cy="${f1(cy + rad * .12)}" r="${f1(rad * .66)}" fill="#738f55"/>` +
+        `<circle cx="${f1(x)}" cy="${f1(cy - rad * .2)}" r="${f1(rad * .74)}" fill="#8aa76a"/>` +
+        `<circle cx="${f1(x - rad * .32)}" cy="${f1(cy - rad * .4)}" r="${f1(rad * .4)}" fill="#b4c99a"/>`;
+    }
+    // hrast / listopadno drvo
+    const rad = (8.5 + r() * 3.5) * s, cy = y - rad * 1.15;
+    return sh(x + rad * .7, rad * 1.2, rad * .4) +
+      `<path d="M${f1(x)} ${f1(y)}v${f1(-rad * .8)}" stroke="#76563a" stroke-width="${f1(2.6 * s)}" stroke-linecap="round"/>` +
+      `<circle cx="${f1(x - rad * .42)}" cy="${f1(cy + rad * .18)}" r="${f1(rad * .72)}" fill="#3f8644"/>` +
+      `<circle cx="${f1(x + rad * .42)}" cy="${f1(cy + rad * .2)}" r="${f1(rad * .7)}" fill="#357a3d"/>` +
+      `<circle cx="${f1(x)}" cy="${f1(cy - rad * .25)}" r="${f1(rad * .78)}" fill="#428c46"/>` +
+      `<circle cx="${f1(x - rad * .3)}" cy="${f1(cy - rad * .45)}" r="${f1(rad * .42)}" fill="#6aaa58"/>`;
+  }
+
+  // Šume: gustoća po zonama, vrsta stabla po predjelu.
+  const GROVES = [
+    { x: 112, y: 250, r: 72, d: .9, kind: 'fir' }, { x: 190, y: 214, r: 40, d: .65, kind: 'fir' },
+    { x: 504, y: 140, r: 46, d: .7, kind: 'oak' }, { x: 892, y: 214, r: 60, d: .85, kind: 'fir' },
+    { x: 920, y: 384, r: 34, d: .6, kind: 'oak' }, { x: 340, y: 196, r: 44, d: .6, kind: 'oak' },
+    { x: 640, y: 196, r: 38, d: .55, kind: 'oak' }, { x: 76, y: 380, r: 34, d: .65, kind: 'oak' },
+    { x: 560, y: 600, r: 44, d: .5, kind: 'oak' }, { x: 356, y: 606, r: 36, d: .45, kind: 'fir' },
+    { x: 760, y: 610, r: 30, d: .5, kind: 'cypress' }, { x: 960, y: 300, r: 22, d: .5, kind: 'pine' },
+    { x: 196, y: 476, r: 24, d: .5, kind: 'cypress' }, { x: 818, y: 268, r: 26, d: .4, kind: 'oak' }
+  ];
+  // Maslinici: uredni redovi stabala unutar suhozida.
+  const ORCHARDS = [
+    { x: 392, y: 474, w: 64, h: 40, a: -6 }, { x: 640, y: 480, w: 70, h: 40, a: 5 }, { x: 800, y: 528, w: 56, h: 36, a: -10 },
+    { x: 470, y: 590, w: 70, h: 36, a: 3 }, { x: 250, y: 596, w: 50, h: 30, a: 12 }, { x: 760, y: 212, w: 56, h: 34, a: -8 }
+  ];
+
+  let TERRAIN = null;
+  const EXTRA_DEFS = [];
+  function buildTerrain() {
+    if (TERRAIN) return TERRAIN;
+    const coast = fractal(COAST_BASE, 11, 4, 11);
+    const islet = fractal(ISLET_BASE, 5, 3, 6);
+    const coastD = smooth(coast), isletD = smooth(islet);
+    const r = rng(23);
+
+    // Rijeka: poligon promjenjive širine.
+    const rc = spline(RIVER_PTS, 6);
+    const left = [], right = [];
+    rc.forEach((q, i) => {
+      const a = rc[Math.max(0, i - 1)], b = rc[Math.min(rc.length - 1, i + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+      const t = i / (rc.length - 1);
+      const w = 2.5 + t * 8.5 + (t > .9 ? (t - .9) * 60 : 0);
+      left.push([q[0] - dy / len * w, q[1] + dx / len * w]);
+      right.push([q[0] + dy / len * w, q[1] - dx / len * w]);
+    });
+    const riverD = smooth(left.concat(right.reverse()));
+    const riverMid = smooth(rc.slice(Math.round(rc.length * .12), Math.round(rc.length * .9)), false);
+
+    // Zone bez stabala.
+    const blocked = (x, y) =>
+      distPts(x, y, rc) < 20 ||
+      FIELDS.some(fd => Math.abs(x - fd.x) < fd.w / 2 + 12 && Math.abs(y - fd.y) < fd.h / 2 + 12) ||
+      HILLS.some(([hx, hy, w, h]) => Math.abs(x - hx) < w / 2 && y < hy + 6 && y > hy - h - 4) ||
+      Math.hypot(x - HUB.x, (y - HUB.y) * 1.3) < 62;
+
+    const trees = [];
+    const coastInner = fractal(COAST_BASE, 11, 2, 11);
+    for (let gx = 40; gx < W - 30; gx += 13) {
+      for (let gy = 50; gy < H - 20; gy += 12) {
+        const x = gx + (r() - .5) * 11, y = gy + (r() - .5) * 10;
+        if (!inPoly(x, y, coast) || distPts(x, y, coastInner) < 18 || blocked(x, y)) { r(); r(); continue; }
+        if (ORCHARDS.some(o => Math.abs(x - o.x) < o.w / 2 + 10 && Math.abs(y - o.y) < o.h / 2 + 10)) { r(); r(); continue; }
+        let d = .014, kind = 'oak';
+        for (const g of GROVES) {
+          const k = 1 - Math.hypot(x - g.x, y - g.y) / g.r;
+          if (k > 0 && g.d * k * 1.6 > d) { d = Math.min(g.d, g.d * k * 1.6); kind = g.kind; }
+        }
+        if (r() > d) { r(); continue; }
+        const s = .82 + r() * .36;
+        trees.push({ x: f1(x), y: f1(y), kind, svg: treeSvg(kind, x, y, s, r) });
+      }
+    }
+    const orchards = [];
+    ORCHARDS.forEach(o => {
+      let orchardSvg = '';
+      const olives = [];
+      const rad = o.a * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
+      const corner = (u, v) => [o.x + u * ca - v * sa, o.y + u * sa + v * ca];
+      const wall = [corner(-o.w / 2, -o.h / 2), corner(o.w / 2, -o.h / 2), corner(o.w / 2, o.h / 2), corner(-o.w / 2, o.h / 2)];
+      const wd = smooth(fractal(wall, Math.round(o.x + o.y * 3), 2, 1.6));
+      orchardSvg += `<path d="${wd}" fill="#c3d68a" fill-opacity=".55"/><path d="${wd}" fill="none" stroke="${C.wallShadow}" stroke-opacity=".5" stroke-width="3.2" transform="translate(.8 1.4)"/><path d="${wd}" fill="none" stroke="${C.wall}" stroke-width="2.6"/>`;
+      for (let u = -o.w / 2 + 9; u <= o.w / 2 - 6; u += 14) {
+        for (let v = -o.h / 2 + 12; v <= o.h / 2 - 2; v += 13) {
+          const [x, y] = corner(u + (r() - .5) * 2, v + (r() - .5) * 2);
+          olives.push({ y, svg: treeSvg('olive', x, y, .95 + r() * .15, r) });
+        }
+      }
+      olives.sort((a, b) => a.y - b.y);
+      const ext = Math.max(o.w, o.h) / 2 + 8;
+      orchards.push({ box: [o.x - ext, o.y - ext, o.x + ext, o.y + ext], svg: orchardSvg + olives.map(v => v.svg).join('') });
+    });
+    // Drvored čempresa uz seosko groblje i uz obalu.
+    [[86, 448], [96, 452], [106, 457], [858, 520], [870, 524]].forEach(([x, y]) =>
+      trees.push({ x, y, kind: 'cypress', svg: treeSvg('cypress', x, y, 1, r) }));
+    trees.sort((a, b) => a.y - b.y);
+
+    // Valovi samo na dubokoj vodi.
+    const waves = [];
+    for (let i = 0; i < 400 && waves.length < 46; i++) {
+      const x = 20 + r() * (W - 40), y = 14 + r() * (H - 28);
+      if (inPoly(x, y, coast) || distPts(x, y, coast) < 46 || distPts(x, y, islet) < 34 || (x > 880 && y < 120)) continue;
+      if (waves.some(w => Math.hypot(w[0] - x, w[1] - y) < 40)) continue;
+      waves.push([x, y, .6 + r() * .6]);
+    }
+    const waveSvg = waves.map(([x, y, s], i) => i % 5 === 4
+      ? `<path d="M${f1(x)} ${f1(y - 4 * s)}v${f1(8 * s)}M${f1(x - 4 * s)} ${f1(y)}h${f1(8 * s)}" stroke="#d9efff" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round"/>`
+      : `<path d="M${f1(x - 9 * s)} ${f1(y)}q${f1(4.5 * s)} ${f1(-4 * s)} ${f1(9 * s)} 0t${f1(9 * s)} 0" fill="none" stroke="#9fd0f5" stroke-opacity=".7" stroke-width="2" stroke-linecap="round"/>`).join('');
+
+    // Busenje trave.
+    let tufts = '';
+    for (let i = 0, n = 0; i < 900 && n < 120; i++) {
+      const x = 50 + r() * (W - 100), y = 70 + r() * (H - 120);
+      if (!inPoly(x, y, coast) || distPts(x, y, coastInner) < 22 || blocked(x, y)) continue;
+      n++;
+      tufts += `M${f1(x - 3)} ${f1(y)}l2 -4.2M${f1(x)} ${f1(y)}l0 -5M${f1(x + 3)} ${f1(y)}l-2 -4.2`;
+    }
+
+    // Tonski mrlje na livadi.
+    let patches = '';
+    for (let i = 0; i < 16; i++) {
+      const x = 90 + r() * 820, y = 90 + r() * 500, rx = 40 + r() * 70, ry = rx * (.45 + r() * .3);
+      patches += `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="${f1(rx)}" ry="${f1(ry)}" transform="rotate(${Math.round(r() * 60 - 30)} ${f1(x)} ${f1(y)})" fill="${i % 3 ? C.grassDark : C.grassLight}" fill-opacity=".55"/>`;
+    }
+
+    const rocks = ROCKS.map(([x, y, s]) =>
+      `<ellipse cx="${x}" cy="${y + s * .3}" rx="${s * 1.9}" ry="${s * 1.1}" fill="${C.reef}"/>` +
+      `<path d="M${x - s} ${y + s * .4}q${s * .2} ${-s * 1.3} ${s} ${-s * 1.2}t${s} ${s * 1.2}z" fill="#bdb6a6"/>` +
+      `<path d="M${x - s} ${y + s * .4}q${s * .2} ${-s * 1.3} ${s} ${-s * 1.2}q${-s * .3} ${s * .5} ${-s * .25} ${s * 1.2}z" fill="#ece8de"/>`).join('');
+
+    // Svjetionik na otočiću, brodovi, galebovi, ruža vjetrova.
+    const lighthouse = `<g transform="translate(930 612)">` +
+      `<ellipse cx="6" cy="1" rx="11" ry="3" fill="${C.shadow}" fill-opacity=".3"/>` +
+      `<path d="M-6 0l2.4-30h7.2L6 0z" fill="#f7f4ec"/><path d="M0 0l0-30h3.6L6 0z" fill="#d9d3c4"/>` +
+      `<path d="M-4.7 -16h9.4l-.5-6h-8.4z" fill="#e5332a"/><path d="M-5.6-30h11.2v-3h-11.2z" fill="#1b2140"/>` +
+      `<path d="M-3.4-33h6.8v-6h-6.8z" fill="#ffe28a"/><path d="M-4.6-39h9.2l-4.6-5z" fill="#e5332a"/></g>`;
+    const sail = (x, y, s, flip) => `<g transform="translate(${x} ${y}) scale(${flip ? -s : s} ${s})">` +
+      `<path d="M-30 6c-6 0-10-3-12-6M-34 9c-9 0-15-4-18-8" stroke="#eafcff" stroke-opacity=".8" stroke-width="2" fill="none" stroke-linecap="round"/>` +
+      `<path d="M-20 0h40l-7 9h-27z" fill="#f4efe4"/><path d="M-20 0h40l-1.4 2h-37.4z" fill="#2c4fa8"/>` +
+      `<path d="M1-1V-40" stroke="#5b4630" stroke-width="2"/><path d="M3-38c10 8 14 20 14 34H3z" fill="#fffdf6"/>` +
+      `<path d="M3-38c4 9 5 21 4 34H3z" fill="#e6dfcf"/><path d="M-1-34c-7 7-11 17-12 30h12z" fill="#f2ead8"/></g>`;
+    const fisher = `<g transform="translate(560 30) rotate(-6)">` +
+      `<path d="M-26 6c-6 0-9-2-11-5" stroke="#eafcff" stroke-opacity=".7" stroke-width="2" fill="none" stroke-linecap="round"/>` +
+      `<path d="M-16 0h32c-2 6-6 9-12 9h-12c-5 0-7-4-8-9z" fill="#e8dcc0"/><path d="M-16 0h32l-.6 2h-31z" fill="#b5372f"/>` +
+      `<rect x="-4" y="-7" width="9" height="7" rx="1" fill="#f6f1e6"/><rect x="-4" y="-7" width="9" height="2" fill="#2c4fa8"/></g>`;
+    const gulls = [[150, 40, 1], [168, 50, .8], [700, 24, .9]].map(([x, y, s]) =>
+      `<path d="M${x - 7 * s} ${y}q${3.5 * s} ${-4 * s} ${7 * s} 0q${3.5 * s} ${-4 * s} ${7 * s} 0" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+    const compass = `<g transform="translate(944 66)">` +
+      `<circle r="31" fill="#f6f1e3" fill-opacity=".92"/><circle r="31" fill="none" stroke="#1b2140" stroke-width="2"/>` +
+      `<circle r="24" fill="none" stroke="#1b2140" stroke-opacity=".35" stroke-width="1" stroke-dasharray="1.4 3.2"/>` +
+      `<g fill="#9aa6bd"><path d="M0 0L-4 -4 0 -18z" transform="rotate(45)"/><path d="M0 0L-4 -4 0 -18z" transform="rotate(135)"/><path d="M0 0L-4 -4 0 -18z" transform="rotate(225)"/><path d="M0 0L-4 -4 0 -18z" transform="rotate(315)"/></g>` +
+      `<path d="M0-26L6 0H-6z" fill="#e5332a"/><path d="M0-26L0 0H-6z" fill="#ff6b5e"/>` +
+      `<path d="M0 26L6 0H-6z" fill="#1b2140"/><path d="M0 26L0 0H-6z" fill="#4a5578"/>` +
+      `<path d="M26 0L0 5V-5z" fill="#1b2140"/><path d="M26 0L0 0V-5z" fill="#4a5578"/>` +
+      `<path d="M-26 0L0 5V-5z" fill="#1b2140"/><path d="M-26 0L0 0V-5z" fill="#4a5578"/>` +
+      `<circle r="3" fill="#f6f1e3" stroke="#1b2140" stroke-width="1.5"/>` +
+      `<text y="-36" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="900" font-size="15" fill="#ffffff" stroke="#1b2140" stroke-width="4" paint-order="stroke">S</text></g>`;
+
+    const plaza = `<g><ellipse cx="${HUB.x + 4}" cy="${HUB.y + 32}" rx="56" ry="17" fill="${C.shadow}" fill-opacity=".2"/>` +
+      `<ellipse cx="${HUB.x}" cy="${HUB.y + 28}" rx="54" ry="18" fill="#e7dcc0"/>` +
+      `<ellipse cx="${HUB.x}" cy="${HUB.y + 28}" rx="54" ry="18" fill="none" stroke="#c9b88f" stroke-width="2"/>` +
+      `<ellipse cx="${HUB.x}" cy="${HUB.y + 28}" rx="38" ry="12" fill="none" stroke="#d6c7a1" stroke-width="1.6" stroke-dasharray="4 3"/>` +
+      `<ellipse cx="${HUB.x}" cy="${HUB.y + 28}" rx="21" ry="6.5" fill="none" stroke="#d6c7a1" stroke-width="1.6" stroke-dasharray="4 3"/></g>`;
+
+    const base =
+      `<rect width="${W}" height="${H}" fill="url(#k-sea)"/>` +
+      // linije dubine kao na starim pomorskim kartama
+      [190, 150].map(w => `<use href="#k-coast" fill="none" stroke="${C.line}" stroke-opacity=".55" stroke-width="${w + 2.4}" stroke-linejoin="round"/>` +
+        `<use href="#k-coast" fill="none" stroke="url(#k-sea)" stroke-width="${w}" stroke-linejoin="round"/>`).join('') +
+      `<use href="#k-islet" fill="none" stroke="${C.line}" stroke-opacity=".55" stroke-width="92.4" stroke-linejoin="round"/><use href="#k-islet" fill="none" stroke="url(#k-sea)" stroke-width="90" stroke-linejoin="round"/>` +
+      waveSvg + gulls +
+      // pličina: svjetlija što je bliže obali
+      [[104, C.deep2, 1], [66, C.mid, 1], [38, C.shallow, 1], [18, C.reef, 1]].map(([w, c, o]) =>
+        `<use href="#k-coast" fill="none" stroke="${c}" stroke-opacity="${o}" stroke-width="${w}" stroke-linejoin="round"/>` +
+        `<use href="#k-islet" fill="none" stroke="${c}" stroke-opacity="${o}" stroke-width="${w * .7}" stroke-linejoin="round"/>`).join('') +
+      `<use href="#k-coast" fill="none" stroke="${C.foam}" stroke-opacity=".55" stroke-width="13" stroke-linejoin="round" stroke-dasharray="38 14 9 22 60 10 16 30"/>` +
+      `<use href="#k-coast" fill="none" stroke="${C.foam}" stroke-width="5" stroke-linejoin="round"/>` +
+      `<use href="#k-islet" fill="none" stroke="${C.foam}" stroke-opacity=".55" stroke-width="11" stroke-linejoin="round" stroke-dasharray="22 9 6 14"/>` +
+      `<use href="#k-islet" fill="none" stroke="${C.foam}" stroke-width="4.5" stroke-linejoin="round"/>` +
+      rocks +
+      // debljina otoka (klif) i sjena na vodi
+      `<use href="#k-coast" fill="#123f78" fill-opacity=".2" transform="translate(4 15)"/>` +
+      `<use href="#k-coast" fill="${C.cliffDark}" transform="translate(0 11)"/><use href="#k-coast" fill="${C.cliff}" transform="translate(0 6.5)"/>` +
+      `<use href="#k-islet" fill="${C.cliffDark}" transform="translate(0 6)"/><use href="#k-islet" fill="${C.cliff}" transform="translate(0 4)"/>` +
+      `<use href="#k-coast" fill="url(#k-land)"/><use href="#k-islet" fill="url(#k-land)"/>` +
+      `<g clip-path="url(#k-clip)">${patches}` +
+      `<use href="#k-coast" fill="none" stroke="${C.beach}" stroke-width="16"/>` +
+      `<use href="#k-coast" fill="none" stroke="${C.rim}" stroke-width="7"/></g>` +
+      `<use href="#k-islet" fill="none" stroke="${C.rim}" stroke-width="7" clip-path="url(#k-clip2)"/>` +
+      `<path d="${tufts}" stroke="${C.tuft}" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round" fill="none"/>` +
+      HILLS.map(hillSvg).join('') + FIELDS.map(fd => fieldSvg(fd, r)).join('') +
+      `<path d="${riverD}" fill="${C.riverEdge}" transform="translate(0 1.5)"/><path d="${riverD}" fill="${C.river}"/>` +
+      `<ellipse cx="${RIVER_PTS[0][0] + 1}" cy="${RIVER_PTS[0][1] + 2}" rx="15" ry="9" fill="${C.riverEdge}"/>` +
+      `<ellipse cx="${RIVER_PTS[0][0]}" cy="${RIVER_PTS[0][1]}" rx="14" ry="8.5" fill="${C.river}"/>` +
+      `<ellipse cx="${RIVER_PTS[0][0] - 3}" cy="${RIVER_PTS[0][1] - 2}" rx="6" ry="2.6" fill="${C.riverLight}" fill-opacity=".8"/>` +
+      `<path d="M${RIVER_PTS[0][0] - 17} ${RIVER_PTS[0][1] + 4}q3 -6 6 0M${RIVER_PTS[0][0] + 12} ${RIVER_PTS[0][1] - 6}q3 -6 6 0" stroke="#5f8f3e" stroke-width="2" fill="none" stroke-linecap="round"/>` +
+      `<path d="${riverMid}" fill="none" stroke="${C.riverLight}" stroke-opacity=".75" stroke-width="2.2" stroke-linecap="round" transform="translate(-1.6 -.6)"/>` +
+      plaza + lighthouse + sail(96, 606, 1, false) + fisher + compass;
+
+    const defs = `<linearGradient id="k-sea" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="${H}">` +
+      `<stop offset="0" stop-color="#2b77c4"/><stop offset="1" stop-color="${C.deep}"/></linearGradient>` +
+      `<linearGradient id="k-land" gradientUnits="userSpaceOnUse" x1="100" y1="60" x2="900" y2="640">` +
+      `<stop offset="0" stop-color="${C.grassLight}"/><stop offset=".55" stop-color="${C.grass}"/><stop offset="1" stop-color="${C.grassDark}"/></linearGradient>` +
+      `<path id="k-coast" d="${coastD}"/><path id="k-islet" d="${isletD}"/>` +
+      `<clipPath id="k-clip"><use href="#k-coast"/></clipPath><clipPath id="k-clip2"><use href="#k-islet"/></clipPath>` + EXTRA_DEFS.join('');
+
+    TERRAIN = { base, defs, trees, coast, orchards };
+    return TERRAIN;
+  }
+
+  // Zajedničke definicije (gradijenti, obala) jednom u dokumentu.
+  function ensureDefs() {
+    if (typeof document === 'undefined' || document.getElementById('karta-defs')) return;
+    const t = buildTerrain();
+    const holder = document.createElement('div');
+    holder.innerHTML = `<svg id="karta-defs" aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden"><defs>${t.defs}</defs></svg>`;
+    document.body.appendChild(holder.firstChild);
+  }
+
+  // Staza od trga do mjesta: zakrivljenost ovisi samo o mjestu, pa je uvijek ista.
+  function pathPts(k) {
+    const p = PLACES[k];
+    const sx = HUB.x, sy = HUB.y + 28, ex = p.x, ey = p.y + 34;
+    const dx = ex - sx, dy = ey - sy;
+    const s = (hash(k) % 2 ? 1 : -1) * 0.16;
+    const cx = (sx + ex) / 2 - dy * s, cy = (sy + ey) / 2 + dx * s;
+    const pts = [];
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24, u = 1 - t;
+      pts.push([u * u * sx + 2 * u * t * cx + t * t * ex, u * u * sy + 2 * u * t * cy + t * t * ey]);
+    }
+    return { d: `M${sx} ${sy}Q${f1(cx)} ${f1(cy)} ${ex} ${ey}`, pts };
   }
 
   function roads(cats) {
-    return cats.map((k, i) => {
+    const ps = cats.map(pathPts);
+    return ps.map(p => `<path d="${p.d}" fill="none" stroke="${C.pathEdge}" stroke-width="10" stroke-linecap="round"/>`).join('') +
+      ps.map(p => `<path d="${p.d}" fill="none" stroke="${C.path}" stroke-width="6.5" stroke-linecap="round"/>`).join('') +
+      ps.map(p => `<path d="${p.d}" fill="none" stroke="#fffaf0" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="1 9"/>`).join('');
+  }
+
+  // Stabla koja ne smetaju odabranim mjestima, natpisima ni stazama.
+  function treesFor(cats, labelBoxes) {
+    const t = buildTerrain();
+    const paths = cats.map(k => pathPts(k).pts);
+    const clear = cats.map(k => { const p = PLACES[k]; return [p.x - 66, p.y - 66, p.x + 92, p.y + 50]; }).concat(labelBoxes || []);
+    const boxHit = b => clear.some(c => overlaps(c, b)) ||
+      paths.some(pp => pp.some(q => q[0] > b[0] - 6 && q[0] < b[2] + 6 && q[1] > b[1] - 6 && q[1] < b[3] + 6));
+    const orch = t.orchards.filter(o => !boxHit(o.box)).map(o => o.svg).join('');
+    return orch + t.trees.filter(tr =>
+      !clear.some(b => tr.x > b[0] - 6 && tr.x < b[2] + 6 && tr.y > b[1] && tr.y < b[3] + 26) &&
+      !paths.some(pp => pp.some(q => Math.abs(q[0] - tr.x) < 14 && tr.y - q[1] > -8 && tr.y - q[1] < 30))
+    ).map(tr => tr.svg).join('');
+  }
+
+  // Natpisi: tamna pločica s bijelim slovima, pod ikonom ili iznad nje ako se sudara.
+  const SHORT = { auto: 'Auto', tijelo: 'Dio tijela' };
+  let measureCtx = null;
+  function textWidth(text, size) {
+    try {
+      if (typeof document !== 'undefined') {
+        measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+        measureCtx.font = `800 ${size}px Nunito, system-ui, sans-serif`;
+        return measureCtx.measureText(text).width;
+      }
+    } catch (e) { /* bez platna */ }
+    return text.length * size * .56;
+  }
+  function labelLayout(cats, labels, size) {
+    const boxes = [];
+    const icons = cats.map(k => { const p = PLACES[k]; return [p.x - 42, p.y - 46, p.x + 42, p.y + 40]; })
+      .concat([[HUB.x - 34, HUB.y - 52, HUB.x + 34, HUB.y + 44]]);
+    return cats.map(k => {
       const p = PLACES[k];
-      if (!p) return '';
-      const mx = (HUB.x + p.x) / 2, my = (HUB.y + p.y) / 2;
-      const dx = p.x - HUB.x, dy = p.y - HUB.y;
-      const s = (i % 2 ? 1 : -1) * 0.18;
-      return `<path class="m-road" d="M${HUB.x} ${HUB.y + 30}Q${Math.round(mx - dy * s)} ${Math.round(my + dx * s)} ${p.x} ${p.y + 30}"/>`;
-    }).join('');
+      const text = SHORT[k] || labels[k] || k;
+      const w = textWidth(text, size) + size * .9, h = size * 1.3;
+      const at = (dx, y) => [p.x - w / 2 + dx, y, p.x + w / 2 + dx, y + h];
+      const hits = b => boxes.filter(o => overlaps(o, b)).length * 2 + icons.filter(o => overlaps(o, b)).length +
+        (b[0] < 30 || b[2] > W - 30 || b[1] < 20 || b[3] > H - 22 ? 3 : 0);
+      const tries = [at(0, p.y + 46)];
+      for (const dx of [18, -18, 36, -36, 56, -56]) tries.push(at(dx, p.y + 46));
+      tries.push(at(0, p.y + 60), at(0, p.y - 56 - h));
+      let box = tries[0], best = hits(box);
+      for (const t of tries) { const hcount = hits(t); if (hcount < best) { best = hcount; box = t; } if (!best) break; }
+      boxes.push(box);
+      return { k, text, box, w, h };
+    });
+  }
+
+  function labelSvg(l, size) {
+    const [x0, y0] = l.box;
+    const cx = x0 + l.w / 2;
+    return `<g class="m-lab"><rect x="${f1(x0 + 1.5)}" y="${f1(y0 + 3)}" width="${f1(l.w)}" height="${f1(l.h)}" rx="${f1(l.h / 2)}" fill="#0d1430" fill-opacity=".28"/>` +
+      `<rect x="${f1(x0)}" y="${f1(y0)}" width="${f1(l.w)}" height="${f1(l.h)}" rx="${f1(l.h / 2)}" fill="#1b2140"/>` +
+      `<text class="m-label" x="${f1(cx)}" y="${f1(y0 + l.h * .7)}" font-size="${size}">${escapeHtml(l.text)}</text></g>`;
   }
 
   // Otok raste: razina mjesta (0–3) prema broju različitih riječi u toj kategoriji.
@@ -176,16 +626,24 @@
     return { back: gold, front: flag + stars };
   }
 
-  function landmarks(cats, labels, levels) {
-    const hub = `<g class="ic" transform="translate(${HUB.x - 38} ${HUB.y - 52}) scale(.76)">${HUB_ICON}</g>`;
+  function landmarks(cats, levels) {
+    const hub = `<g class="ic" transform="translate(${HUB.x - 38} ${HUB.y - 50}) scale(.76)">${HUB_ICON}</g>`;
     return hub + cats.map(k => {
       const p = PLACES[k];
       if (!p) return '';
       const gr = growth(p, levels && levels[k]) || { back: '', front: '' };
-      return `<g class="m-place" data-k="${k}"><circle class="m-focus" cx="${p.x}" cy="${p.y}" r="62"/>${gr.back}` +
-        `<g class="ic" transform="translate(${p.x - 44} ${p.y - 48}) scale(.88)">${icon(k)}</g>${gr.front}` +
-        `<text class="m-label" x="${p.x}" y="${p.y + 72}">${escapeHtml(labels[k] || k)}</text></g>`;
+      return `<g class="m-place" data-k="${k}"><ellipse class="m-focus" cx="${p.x}" cy="${p.y + 8}" rx="64" ry="54"/>${gr.back}` +
+        `<ellipse cx="${p.x + 8}" cy="${p.y + 38}" rx="40" ry="9" fill="${C.shadow}" fill-opacity=".28"/>` +
+        `<g class="ic" transform="translate(${p.x - 44} ${p.y - 48}) scale(.88)">${icon(k)}</g>${gr.front}</g>`;
     }).join('');
+  }
+
+  // Veličina natpisa u jedinicama karte, da na ekranu budu oko 12–14 px.
+  function labelSize(host) {
+    let w = host && host.clientWidth;
+    if (!w && typeof window !== 'undefined') w = window.innerWidth < 600 ? window.innerWidth - 40 : 620;
+    w = w || 620;
+    return Math.round(Math.max(16, Math.min(32, 13 / (w / 1000))));
   }
 
   const pct = (v, total) => (v / total * 100).toFixed(2) + '%';
@@ -199,8 +657,12 @@
     const cats = (opts.categories || []).filter(k => PLACES[k]);
     const players = opts.players || [];
     const labels = opts.labels || {};
+    ensureDefs();
+    const size = labelSize(host);
+    const labs = labelLayout(cats, labels, size);
     host.innerHTML = `<div class="map"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Karta otoka s mjestima za svaku kategoriju">` +
-      `${terrain()}${roads(cats)}${landmarks(cats, labels, opts.levels)}</svg><div class="map-layer"></div></div>`;
+      `${buildTerrain().base}${roads(cats)}${treesFor(cats, labs.map(l => l.box))}${landmarks(cats, opts.levels)}` +
+      `${labs.map(l => labelSvg(l, size)).join('')}</svg><div class="map-layer"></div></div>`;
     const map = host.firstElementChild;
     const layer = map.querySelector('.map-layer');
     const pos = {};
@@ -261,8 +723,12 @@
         ids.forEach((pid, j) => {
           const pw = pawns[pid];
           // Jedna figurica stoji lijevo od ikone (desno su kružići).
-          const x = p.x + (k === 1 ? (where === 'hub' ? -30 : -46) : (j - (k - 1) / 2) * step);
-          const y = p.y - (where === 'hub' ? 40 : 34);
+          // na trgu svaki igrač ima svoje stalno mjesto (naizmjence lijevo i desno od znaka),
+          // pa se figurice ne premještaju kad netko ode
+          const n = Object.keys(pawns).length, si = pw.i;
+          const hubX = (si % 2 ? 1 : -1) * (34 + Math.floor(si / 2) * (n > 4 ? 16 : 22));
+          const x = p.x + (where === 'hub' ? hubX : (k === 1 ? -46 : (j - (k - 1) / 2) * step));
+          const y = p.y + (where === 'hub' ? 26 : -34);
           const left = pct(x, W), top = pct(y, H);
           if (pw.el.style.left === left && pw.el.style.top === top) return;
           if (instant) pw.el.style.transition = 'none';

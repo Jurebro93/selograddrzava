@@ -5,9 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>STOP! Grad, Država, Selo</title>
 <meta name="claude:search" content="Igriva verzija klasične igre papira i olovke Grad, Država, Selo, poznate i kao Grad-Država-Rijeka-Selo-Stvar ili Stadt Land Fluss. Dva igrača ili igrač i računalo pišu riječi na izvučeno slovo, a figurice im skaču po ilustriranoj karti otoka na kojoj je svaka kategorija jedno mjesto, s kvačicama koje pozelene kad netko pronađe riječ. Uključuje prijavu korisničkim imenom i PIN-om, bodovanje 0, 5, 10 i 15, rezultate na karti i statistiku igrača.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Caveat:wght@700&family=Nunito:wght@400;600;700;800;900&display=swap">
+<link rel="preload" href="fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/baloo-2-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#142057">
@@ -25,7 +24,7 @@
   </div>
 </div>
 <header class="bar">
-  <div class="brand"><span class="octa">STOP!</span><span class="brand-t"><b>STOP!</b><small>Grad · Država · Selo</small></span></div>
+  <div class="brand"><span class="octa" aria-hidden="true">STOP!</span><span class="brand-t"><b>Grad · Država · Selo</b><small>društvena igra riječi</small></span></div>
   <div id="who" class="who"></div>
   <div class="tools">
     <button type="button" id="tool-install" class="tool wide" hidden>Instaliraj</button>
@@ -41,8 +40,8 @@
   <section id="s-login" class="screen" hidden>
     <div class="hero">
       <div class="hero-text">
-        <p class="kicker" id="login-slot">Igrač 1</p>
         <h1 id="login-title">Tko igra?</h1>
+        <p class="meta" id="login-slot">Igrač 1</p>
         <p class="lead" id="login-lead"></p>
       </div>
       <div id="login-map" class="hero-map"></div>
@@ -107,8 +106,7 @@
   <section id="s-menu" class="screen" hidden>
     <div class="hero">
       <div class="hero-text">
-        <p class="kicker">Glavni izbornik</p>
-        <h1 id="menu-hello">Bok!</h1>
+                <h1 id="menu-hello">Bok!</h1>
         <div id="menu-stats"></div>
       </div>
       <div id="menu-map" class="hero-map"></div>
@@ -163,8 +161,8 @@
 
   <!-- POSTAVKE -->
   <section id="s-setup" class="screen" hidden>
-    <p class="kicker" id="setup-mode"></p>
     <h1 id="setup-vs"></h1>
+    <p class="meta" id="setup-mode"></p>
     <div class="setup">
       <div>
         <fieldset>
@@ -212,8 +210,8 @@
     <div class="handoff">
       <div id="handoff-map"></div>
       <div class="card handoff-card">
-        <p class="kicker" id="handoff-round"></p>
         <h1 id="handoff-title"></h1>
+        <p class="meta" id="handoff-round"></p>
         <p id="handoff-text" class="lead"></p>
         <button type="button" class="btn primary big" id="handoff-go">Kreni</button>
       </div>
@@ -222,8 +220,7 @@
 
   <!-- ONLINE SOBA -->
   <section id="s-online" class="screen" hidden>
-    <p class="kicker">Online soba</p>
-    <h1 id="on-title">Svatko na svom mobitelu</h1>
+        <h1 id="on-title">Svatko na svom mobitelu</h1>
     <div id="on-start">
       <p class="lead">Napravi sobu i pošalji kod prijateljima. Svatko otvori ovu igru na svom mobitelu, prijavi se svojim profilom i upiše kod.</p>
       <div class="on-grid">
@@ -275,7 +272,7 @@
         <label class="check"><input type="checkbox" id="on-hard"> Uključi i teška slova: Ć, Dž, Đ, Lj, Nj</label>
       </div>
       <div id="on-guest-settings" class="card" hidden>
-        <p class="kicker">Postavke domaćina</p>
+        <h2 class="sub">Postavke domaćina</h2>
         <p id="on-summary"></p>
       </div>
       <div id="on-quiz" class="card quiz mini" hidden></div>
@@ -292,8 +289,8 @@
     <div class="handoff">
       <div id="wait-map"></div>
       <div class="card handoff-card">
-        <p class="kicker" id="wait-kicker"></p>
         <h1 id="wait-title"></h1>
+        <p class="meta" id="wait-kicker"></p>
         <p id="wait-text" class="lead"></p>
         <div id="wait-list" class="plist"></div>
         <div id="wait-quiz" class="quiz mini" hidden></div>
@@ -328,7 +325,7 @@
       <div class="stop-text">
         <p id="stop-hint">STOP smiješ viknuti tek kad popuniš sva polja.</p>
         <div class="row tight">
-          <button type="button" class="btn small" id="hint-btn" title="Trag za polje u kojem pišeš; to polje donosi najviše 5 bodova">💡 Šapni mi</button>
+          <button type="button" class="btn small" id="hint-btn" title="Trag za polje u kojem pišeš; to polje donosi najviše 5 bodova"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z" fill="#ffd23f" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M10.5 9.5a2 2 0 0 1 2-2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>Šapni mi</button>
           <button type="button" class="link quit" id="quit-round">Prekini igru</button>
         </div>
       </div>
@@ -337,9 +334,8 @@
 
   <!-- REZULTATI RUNDE -->
   <section id="s-review" class="screen" hidden>
-    <p class="kicker" id="review-round"></p>
     <h1 id="review-title">Usporedba odgovora</h1>
-    <p id="review-stop" class="muted"></p>
+    <p class="meta"><span id="review-round"></span> <span id="review-stop"></span></p>
     <div class="review-top">
       <div id="review-map"></div>
       <div>
@@ -367,8 +363,7 @@
 
   <!-- KRAJ IGRE -->
   <section id="s-final" class="screen center" hidden>
-    <p class="kicker">Kraj igre</p>
-    <h1 id="final-title"></h1>
+        <h1 id="final-title"></h1>
     <div id="podium" class="podium"></div>
     <ol id="final-rank" class="rank" hidden></ol>
     <div id="final-rounds" class="round-strip"></div>
@@ -385,8 +380,7 @@
   <!-- BAZA ODGOVORA -->
   <!-- KVIZ ZNANJA -->
   <section id="s-quiz" class="screen" hidden>
-    <p class="kicker">Kviz znanja</p>
-    <h1 id="quiz-title">Sjećaš li se?</h1>
+        <h1 id="quiz-title">Sjećaš li se?</h1>
     <p id="quiz-lead" class="lead muted"></p>
     <div id="quiz-start" class="on-grid">
       <div class="card on-card">
@@ -407,8 +401,7 @@
 
   <!-- VJEŽBA KATEGORIJE -->
   <section id="s-practice" class="screen" hidden>
-    <p class="kicker">Vježba</p>
-    <h1 id="pr-title">Vježba kategorije</h1>
+        <h1 id="pr-title">Vježba kategorije</h1>
     <div id="pr-setup">
       <p class="lead muted" id="pr-lead"></p>
       <fieldset>
@@ -447,8 +440,8 @@
 
   <!-- SLOVO DANA -->
   <section id="s-daily" class="screen" hidden>
-    <p class="kicker" id="dl-kicker">Slovo dana</p>
     <h1 id="dl-title">Slovo dana</h1>
+    <p class="meta" id="dl-kicker">Slovo dana</p>
     <div id="dl-intro">
       <p class="lead" id="dl-lead"></p>
       <div class="chips" id="dl-cats"></div>
@@ -478,8 +471,7 @@
 
   <!-- MOJ ATLAS -->
   <section id="s-atlas" class="screen" hidden>
-    <p class="kicker">Moj atlas</p>
-    <h1 id="atlas-title">Moj atlas</h1>
+        <h1 id="atlas-title">Moj atlas</h1>
     <p id="atlas-lead" class="lead"></p>
     <div class="seg atlas-views" id="atlas-views" role="group" aria-label="Dio svijeta"></div>
     <div id="atlas-map" class="atlas-map"></div>
@@ -493,8 +485,7 @@
 
   <!-- POSTIGNUĆA I OTOK -->
   <section id="s-ach" class="screen" hidden>
-    <p class="kicker">Postignuća</p>
-    <h1 id="ach-title">Tvoj otok</h1>
+        <h1 id="ach-title">Tvoj otok</h1>
     <p id="ach-lead" class="lead muted"></p>
     <div id="ach-map"></div>
     <div id="ach-levels" class="lvl-list"></div>
@@ -504,8 +495,7 @@
   </section>
 
   <section id="s-baza" class="screen" hidden>
-    <p class="kicker">Uči kroz igru</p>
-    <h1>Baza odgovora</h1>
+        <h1>Baza odgovora</h1>
     <p class="lead muted" id="baza-lead">Odaberi slovo i pogledaj što sve vrijedi. Riječi sa zvjezdicom imaju zanimljivost – dodirni ih.</p>
     <div id="baza-letters" class="letter-pick" role="group" aria-label="Slovo"></div>
     <div id="baza-cats" class="chips cats" role="group" aria-label="Kategorija"></div>
@@ -523,8 +513,7 @@
   </section>
   <!-- PRAVILNIK -->
   <section id="s-rules" class="screen rules" hidden>
-    <p class="kicker">Pravilnik</p>
-    <h1>Pravila igre</h1>
+        <h1>Pravila igre</h1>
     <p class="lead"><em>STOP!</em> je digitalna verzija igre papira i olovke <em>Grad, Država, Selo</em> (poznate i kao Grad-Država-Rijeka-Selo-Stvar). Pravila su ista kao na papiru, samo što bodove zbraja igra.</p>
 
     <nav class="toc" aria-label="Sadržaj pravilnika">
@@ -719,6 +708,7 @@
 <script src="js/ucenje.js"></script>
 <script src="js/postignuca.js"></script>
 <script src="js/izazov.js"></script>
+<script src="js/ikone.js"></script>
 <script src="js/atlas.js"></script>
 <script src="js/realtime.js"></script>
 <script src="js/app.js"></script>
