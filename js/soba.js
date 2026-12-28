@@ -114,6 +114,10 @@
     g.dec = (Array.isArray(raw.dec) ? raw.dec : [])
       .filter(d => Array.isArray(d))
       .map(d => [clampInt(d[0], 0, MAX_PLAYERS - 1, 0), clampInt(d[1], 0, 30, 0), d[2] ? 1 : 0, d[3] ? 1 : 0]);
+    // Odluke domaćina: priznaje (1) ili ne priznaje (0) pojedini odgovor, mimo rječnika.
+    g.ov = (Array.isArray(raw.ov) ? raw.ov : []).slice(0, 200)
+      .filter(d => Array.isArray(d))
+      .map(d => [clampInt(d[0], 0, MAX_PLAYERS - 1, 0), clampInt(d[1], 0, 30, 0), d[2] ? 1 : 0]);
     g.hist = (Array.isArray(raw.hist) ? raw.hist : []).slice(0, 10)
       .filter(h => Array.isArray(h))
       .map(h => [ctx.letters.includes(h[0]) ? h[0] : '?', g.ro.map((_, i) => clampInt(Array.isArray(h[1]) ? h[1][i] : 0, 0, 999, 0))]);
@@ -134,7 +138,12 @@
       cells[ids[i]] = {};
       g.cats.forEach((k, ci) => {
         const cell = P.checkAnswer(((g.w && g.w[i]) || [])[ci] || '', k, g.L, index);
-        if (cell.status === 'unknown') {
+        const ov = (g.ov || []).find(x => x[0] === i && x[1] === ci);
+        if (ov && cell.status !== 'empty' && cell.status !== 'wrong-letter') {
+          cell.status = 'unknown';
+          cell.verdict = ov[2] ? 'accepted' : 'rejected';
+          cell.judge = 'domacin';
+        } else if (cell.status === 'unknown') {
           const d = (g.dec || []).find(x => x[0] === i && x[1] === ci);
           if (d) { cell.verdict = d[2] ? 'accepted' : 'rejected'; cell.judge = d[3] ? 'glasanje' : 'racunalo'; }
           else pending.push([i, ci]);
@@ -308,7 +317,7 @@
       const used = hostG.hist.map(h => h[0]);
       const L = o.P.drawLetter(o.pool(!!hostG.hard), used, rnd);
       seq++;
-      hostG = Object.assign({}, hostG, { ph: 'play', r: seq, n: hostG.hist.length + 1, L, t0: now(), st: 0, w: null, ms: null, dec: [] });
+      hostG = Object.assign({}, hostG, { ph: 'play', r: seq, n: hostG.hist.length + 1, L, t0: now(), st: 0, w: null, ms: null, dec: [], ov: [] });
       publish();
       clearTimer('deadline');
       timers.deadline = setT(() => { timers.deadline = null; if (hostG && hostG.ph === 'play') { stopRound(0); update(); } }, hostG.sec * 1000 + GRACE_MS);
@@ -328,7 +337,7 @@
       const s = fresh && fresh.g === hostG ? fresh : compute();
       const w = s.roster.map(r => (r.answer ? r.answer.w : wordsOf([], hostG.cats.length)));
       const ms = s.roster.map(r => (r.answer ? r.answer.ms : hostG.sec * 1000));
-      hostG = Object.assign({}, hostG, { w, ms, dec: [] });
+      hostG = Object.assign({}, hostG, { w, ms, dec: [], ov: [] });
       const res = score(hostG, o.P, o.index);
       hostG.ph = res.pending.length ? 'review' : 'score';
       publish();
@@ -440,6 +449,15 @@
         return true;
       },
       finalize() { if (o.isHost) { finalize(); update(); } },
+      /** Domaćin priznaje (v = 1) ili ne priznaje (v = 0) odgovor; null vraća odluku rječnika/glasanja. */
+      override(pi, ci, v) {
+        if (!o.isHost || !hostG || (hostG.ph !== 'review' && hostG.ph !== 'score')) return;
+        const ov = (hostG.ov || []).filter(x => !(x[0] === pi && x[1] === ci));
+        if (v === 0 || v === 1) ov.push([pi, ci, v]);
+        hostG = Object.assign({}, hostG, { ov });
+        publish();
+        update();
+      },
       next() {
         if (!o.isHost || !hostG || hostG.ph !== 'score') return;
         const res = score(hostG, o.P, o.index);

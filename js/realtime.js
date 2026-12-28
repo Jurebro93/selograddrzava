@@ -18,6 +18,7 @@
   const JOIN_TIMEOUT_MS = 10000;
   const TRACK_GAP_MS = 150;      // više promjena u kratkom razmaku šalje se kao jedna (ograničenje poruka u sekundi)
   const RETRY_MS = [1000, 2000, 4000, 8000, 15000];
+  const WAKE_CHECK_MS = 4000;    // koliko se čeka odgovor poslužitelja nakon povratka u igru
 
   function randomKey() {
     const a = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -89,6 +90,7 @@
       let seq = 0;
       let heartbeat = null, trackTimer = null, retry = 0, retryTimer = null;
       let connected = false;
+      let lastMsg = 0, wakeCheck = null;
       const peerFns = [], connFns = [];
       let firstJoin = null;
 
@@ -133,10 +135,16 @@
             config: { broadcast: { ack: false, self: false }, presence: { key: myKey, enabled: true }, postgres_changes: [], private: false }
           });
           clearI(heartbeat);
-          heartbeat = setI(() => send('heartbeat', {}, 'phoenix'), HEARTBEAT_MS);
+          lastMsg = Date.now();
+          heartbeat = setI(() => {
+            // Mobitel je mogao "zaspati": ako poslužitelj dugo šuti, veza je mrtva i treba je obnoviti.
+            if (Date.now() - lastMsg > HEARTBEAT_MS * 2.2) { reconnectNow(); return; }
+            send('heartbeat', {}, 'phoenix');
+          }, HEARTBEAT_MS);
         };
         sock.onmessage = ev => {
           if (ws !== sock) return;
+          lastMsg = Date.now();
           let m;
           try { m = JSON.parse(ev.data); } catch (x) { return; }
           if (!m || (m.topic !== topic && m.topic !== 'phoenix')) return;
@@ -176,6 +184,38 @@
         sock.onclose = () => { if (ws === sock) onClose(); };
         sock.onerror = () => { /* slijedi onclose */ };
       }
+
+      // Odmah nova veza (npr. kad se igrač vrati u preglednik), bez čekanja na sljedeći pokušaj.
+      function reconnectNow() {
+        if (left) return;
+        clearT(retryTimer); retryTimer = null;
+        clearT(wakeCheck); wakeCheck = null;
+        retry = 0;
+        const old = ws;
+        ws = null;
+        clearI(heartbeat); heartbeat = null;
+        joined = false;
+        setConnected(false);
+        try { if (old) { old.onclose = null; old.close(); } } catch (x) { /* već zatvoreno */ }
+        connect();
+      }
+
+      // Povratak u igru (otključan ekran, povratak iz druge aplikacije, ponovno mreža):
+      // provjeri živi li veza; ako poslužitelj ne odgovori za par sekundi, spoji se iznova.
+      function wake() {
+        if (left || firstJoin) return;
+        if (!ws || ws.readyState > 1) { reconnectNow(); return; }
+        if (ws.readyState !== 1) return;
+        const before = lastMsg;
+        send('heartbeat', {}, 'phoenix');
+        clearT(wakeCheck);
+        wakeCheck = setT(() => { wakeCheck = null; if (lastMsg === before) reconnectNow(); }, WAKE_CHECK_MS);
+      }
+      const doc = e.document || (typeof document !== 'undefined' ? document : null);
+      const win = e.window || (typeof window !== 'undefined' ? window : null);
+      const onVisible = () => { if (!doc || doc.visibilityState !== 'hidden') wake(); };
+      if (doc && doc.addEventListener) doc.addEventListener('visibilitychange', onVisible);
+      if (win && win.addEventListener) { win.addEventListener('online', wake); win.addEventListener('pageshow', wake); }
 
       function onClose() {
         clearI(heartbeat);
@@ -219,7 +259,9 @@
         leave() {
           if (left) return Promise.resolve();
           left = true;
-          clearT(trackTimer); clearT(retryTimer); clearI(heartbeat);
+          clearT(trackTimer); clearT(retryTimer); clearI(heartbeat); clearT(wakeCheck);
+          if (doc && doc.removeEventListener) doc.removeEventListener('visibilitychange', onVisible);
+          if (win && win.removeEventListener) { win.removeEventListener('online', wake); win.removeEventListener('pageshow', wake); }
           if (ws && ws.readyState === 1) {
             try { send('phx_leave', {}); } catch (x) { /* svejedno zatvaramo */ }
           }

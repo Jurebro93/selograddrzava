@@ -4,7 +4,7 @@
  * - Fontovi: spremljena kopija, ako je ima.
  * - Poslužitelj za račune (Supabase) i sve ostalo ide izravno na mrežu.
  */
-const CACHE = 'gds-v3';
+const CACHE = 'gds-v4';
 const CORE = [
   './',
   'index.html',
@@ -27,6 +27,7 @@ const CORE = [
   'js/postignuca.js',
   'js/izazov.js',
   'js/ikone.js',
+  'js/rjecnik-prosireni.js',
   'fonts/nunito-latin.woff2',
   'fonts/nunito-latin-ext.woff2',
   'fonts/baloo-2-latin.woff2',

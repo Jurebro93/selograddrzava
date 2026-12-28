@@ -77,6 +77,23 @@
     return index;
   }
 
+  /**
+   * Dodaje prošireni rječnik: te riječi vrijede kao točne, ali nisu glavni nazivi
+   * (ne nude se kao prijedlozi ni računalu, ne broje se u bazi odgovora).
+   */
+  function extendIndex(index, extra) {
+    for (const cat of Object.keys(extra || {})) {
+      const map = index[cat];
+      if (!map) continue;
+      for (const raw of extra[cat]) {
+        const form = clean(raw);
+        const key = normalize(form);
+        if (key.length >= 2 && !map.has(key)) map.set(key, { canonical: form, group: key, main: false });
+      }
+    }
+    return index;
+  }
+
   /** Glavni nazivi u kategoriji koji počinju zadanim slovom, redom iz rječnika. */
   function candidates(index, category, letter) {
     const map = index[category];
@@ -191,7 +208,7 @@
   return {
     STANDARD_LETTERS, HARD_LETTERS, POINTS,
     clean, normalize, firstLetter, letterMatches, looseLetterMatch,
-    buildIndex, candidates, isPlausible, checkAnswer, isValidCell,
+    buildIndex, extendIndex, candidates, isPlausible, checkAnswer, isValidCell,
     scoreCategory, scoreRound, drawLetter
   };
 });
