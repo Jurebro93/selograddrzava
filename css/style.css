@@ -787,3 +787,13 @@ h1, h2, h3, .toast { text-wrap: balance; }
 
 .mk.bad { background: var(--stop); border-color: var(--stop); box-shadow: 0 0 0 2.5px var(--pc); font-size: 0; }
 .mk.bad::after { content: ''; width: 12px; height: 12px; background: #fff; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+
+/* Provjera na internetu */
+.web-check { display: inline-flex; align-items: center; font: 800 12.5px var(--ui); min-height: 30px; padding: 2px 10px; margin-left: 4px; border-radius: 99px; cursor: pointer; border: 1.5px solid var(--hair); background: var(--card); color: var(--pen); vertical-align: middle; }
+.web-check:disabled { opacity: .6; cursor: progress; }
+.web-check.rv { grid-column: 1; justify-self: start; margin: 4px 0 0; }
+.web-res { color: var(--ink); font-weight: 700; }
+.rv-tag.web-res:empty { display: none; }
+.rv-tag.web-res.ok { color: var(--found); }
+.rv-tag.web-res.bad { color: var(--muted); }
+.web-link { color: var(--pen); font-weight: 800; text-underline-offset: 3px; }

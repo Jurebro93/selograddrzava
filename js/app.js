@@ -998,6 +998,31 @@
   }
 
   // Polje se računa kao "pronađeno" kad ima barem 2 slova i igrač zastane.
+  /**
+   * Provjera na internetu: traži riječ na Wikidati (baza iza Wikipedije), na hrvatskom.
+   * Vraća { ok, hits: [{ label, desc, url }] } ili { error } kad mreže nema.
+   */
+  const webCache = {};
+  function webCheck(word) {
+    const key = P.normalize(word);
+    if (webCache[key]) return webCache[key];
+    const url = 'https://www.wikidata.org/w/api.php?action=wbsearchentities&language=hr&uselang=hr&type=item&limit=8&format=json&origin=*&search=' + encodeURIComponent(word.trim());
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = setTimeout(() => ctl && ctl.abort(), 6000);
+    webCache[key] = fetch(url, ctl ? { signal: ctl.signal } : {}).then(r => r.json()).then(d => {
+      const hits = (d.search || []).filter(x => P.normalize((x.match && x.match.text) || x.label || '') === key || P.normalize(x.label || '') === key)
+        .slice(0, 3).map(x => ({ label: x.label, desc: x.description || '', url: x.concepturi || '' }));
+      return { ok: hits.length > 0, hits };
+    }).catch(() => { delete webCache[key]; return { error: true }; }).finally(() => clearTimeout(t));
+    return webCache[key];
+  }
+  const googleLink = word => `<a class="web-link" href="https://www.google.com/search?hl=hr&q=${encodeURIComponent(word)}" target="_blank" rel="noopener">Traži na Googleu</a>`;
+  function webText(res) {
+    if (res.error) return 'Provjera na internetu sada ne radi (nema mreže ili je pristup blokiran).';
+    if (!res.ok) return 'Na internetu nema točnog pogotka za tu riječ.';
+    return 'Na internetu postoji: ' + res.hits.map(h => h.label + (h.desc ? ` – ${h.desc}` : '')).join('; ');
+  }
+
   /** Provjera riječi odmah nakon upisa: igrač vidi presudu dok još ima vremena promijeniti riječ. */
   function liveVerdict(input) {
     const c = S.game && S.game.cur, note = $('note-' + input.dataset.k);
@@ -1015,8 +1040,21 @@
       else if (B.judge(text) === 'accepted') { s = 'maybe'; msg = `Nije u rječniku, ali sudac računalo je prihvaća. Možeš je priznati i u usporedbi.${elsewhere}`; }
       else { s = 'bad'; msg = `Nije u rječniku i sudac računalo je ne bi priznao.${elsewhere}`; }
     }
-    note.textContent = msg;
+    note.innerHTML = esc(msg) + (cell.status === 'unknown'
+      ? ` <button type="button" class="web-check" data-k="${k}">Provjeri na internetu</button><span class="web-res"></span>` : '');
     note.dataset.s = s;
+    // Riječ koju je internet već potvrdio u ovoj rundi vrijedi (u igri protiv računala).
+    const w = c.web && c.web[P.normalize(text)];
+    if (w) {
+      const out = note.querySelector('.web-res');
+      out.innerHTML = ' ' + esc(webText(w)) + (w.ok ? '' : ' ' + googleLink(text));
+      note.querySelector('.web-check').remove();
+      if (w.ok && !(c.online || humans().length > 1)) {
+        note.textContent = `Nije u rječniku, ali postoji na internetu – računa se kao točna (${w.hits.map(h => h.label + (h.desc ? ` – ${h.desc}` : '')).join('; ')}).`;
+        note.dataset.s = 'ok';
+        return 'ok';
+      }
+    }
     return s;
   }
 
@@ -1061,6 +1099,20 @@
   $('answer-form').addEventListener('focusin', e => { if (S.map && e.target.dataset.k) S.map.focus(e.target.dataset.k); });
   $('answer-form').addEventListener('focusout', () => { if (S.map) S.map.focus(null); });
   $('answer-form').addEventListener('submit', e => e.preventDefault());
+  $('answer-form').addEventListener('click', async e => {
+    const b = e.target.closest('.web-check');
+    if (!b || !S.game || !S.game.cur) return;
+    const c = S.game.cur, input = $('in-' + b.dataset.k);
+    const word = input.value.trim();
+    b.disabled = true;
+    b.textContent = 'Tražim…';
+    const res = await webCheck(word);
+    if (!S.game || S.game.cur !== c) return;
+    c.web = c.web || {};
+    c.web[P.normalize(word)] = res;
+    if (input.value.trim() === word) checkField(input, performance.now() - c.t0);
+    input.focus();
+  });
   $('answer-form').addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
     e.preventDefault();
@@ -1135,7 +1187,7 @@
 
   // ---------- Usporedba odgovora ----------
   const STATUS = { valid: 'u rječniku', empty: 'prazno', invalid: 'nevažeće', 'wrong-letter': 'krivo slovo' };
-  const JUDGE = { ai: 'AI sudac', racunalo: 'sudac računalo', protivnik: 'odluka igrača', glasanje: 'glasanje igrača', domacin: 'odluka domaćina' };
+  const JUDGE = { ai: 'AI sudac', racunalo: 'sudac računalo', protivnik: 'odluka igrača', glasanje: 'glasanje igrača', domacin: 'odluka domaćina', internet: 'provjera na internetu' };
 
   function openReview() {
     const g = S.game, c = g.cur, rec = g.record;
@@ -1147,7 +1199,10 @@
         for (const k of rec.categories) {
           const cell = P.checkAnswer((c.raw[p.id] || {})[k], k, c.letter, index);
           // Kad igra samo jedan čovjek, nema tko glasati: odlučuje sudac (AI ako je dostupan, inače pravilo).
-          if (cell.status === 'unknown' && solo) { cell.verdict = B.judge(cell.text); cell.judge = 'racunalo'; }
+          if (cell.status === 'unknown' && solo) {
+            const w = c.web && c.web[P.normalize(cell.text)];
+            if (w && w.ok) { cell.verdict = 'accepted'; cell.judge = 'internet'; } else { cell.verdict = B.judge(cell.text); cell.judge = 'racunalo'; }
+          }
           if (c.hints && c.hints[p.id] === k) cell.hinted = true;
           c.cells[p.id][k] = cell;
         }
@@ -1236,6 +1291,9 @@
           extra += `<button type="button" class="host-ok" data-p="${esc(p.id)}" data-k="${k}" data-v="ok"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Priznaj odgovor</button>`;
         }
       }
+      if (cell.text && cell.status !== 'empty' && cell.status !== 'wrong-letter' && cell.status !== 'valid' && cell.verdict !== 'accepted') {
+        extra += `<button type="button" class="web-check rv" data-text="${esc(cell.text)}">Provjeri na internetu</button><span class="rv-tag web-res"></span>`;
+      }
       const pts = cell.points || 0;
       return `<div class="rv-row${cell.text ? '' : ' empty'}" style="--pc:${COLORS[pi]}"><span class="rv-who">${esc(p.name)}</span><span class="pts p${pts}" aria-label="${pts} bodova">${pts}</span>` +
         `<span class="rv-ans${cell.text ? '' : ' none'}">${esc(cell.text || '—')}</span>` +
@@ -1287,7 +1345,20 @@
     }
   }
 
-  $('review-list').addEventListener('click', e => {
+  $('review-list').addEventListener('click', async e => {
+    const wb = e.target.closest('.web-check');
+    if (wb) {
+      wb.disabled = true;
+      wb.textContent = 'Tražim…';
+      const res = await webCheck(wb.dataset.text);
+      const out = wb.nextElementSibling;
+      wb.remove();
+      if (out) {
+        out.innerHTML = esc(webText(res)) + (res.ok ? '' : ' ' + googleLink(wb.dataset.text));
+        out.classList.toggle('ok', !!res.ok); out.classList.toggle('bad', !res.ok);
+      }
+      return;
+    }
     const h = e.target.closest('.host-ok');
     if (h && S.game && S.game.cur) {
       const undo = h.dataset.v === 'undo';
