@@ -4,7 +4,7 @@ Digitalna verzija klasične igre papira i olovke *Grad, Država, Selo* (Grad-Dr�
 
 - **[KONCEPT.md](KONCEPT.md)**: cijeli koncept igre (pitch, pravila, tijek runde, načini igranja, sporovi, račun s PIN-om, statistika, napredovanje, nazivi, monetizacija, tehnička skica).
 - **Javna stranica:** https://stop-grad-drzava-selo.onrender.com (Render, besplatno). Tu se profil sprema na poslužitelju, pa se s istim imenom i PIN-om prijavljuješ na bilo kojem uređaju.
-- **Prototip za 2 do 6 igrača**: `index.html` (ljudi na istom uređaju i računala), s prijavom korisničkim imenom i sigurnosnim PIN-om, statistikom u pozadini, kartom otoka na kojoj figurice skaču, a kvačice zelene uživo kad netko pronađe riječ, i **pravilnikom** u igri (gumb „Pravila igre”).
+- **Prototip za 2 do 8 igrača**: `index.html` (ljudi na istom uređaju i računala), s prijavom korisničkim imenom i sigurnosnim PIN-om, statistikom u pozadini, kartom otoka na kojoj figurice skaču, a kvačice zelene uživo kad netko pronađe riječ, i **pravilnikom** u igri (gumb „Pravila igre”).
 - **Online soba**: svatko na svom mobitelu, s kodom sobe od 4 znaka i emoji reakcijama u usporedbi. Na javnoj stranici radi preko Supabase Realtime, a unutar Claudea preko Claudea.
 - **Učenje kroz igru**: nakon svake runde popis riječi koje su još mogle proći, sa zanimljivostima, **Baza odgovora**, **Kviz znanja** s ponavljanjem s razmakom, **Vježba** najslabije kategorije, **Šapni mi** (trag za jedno polje) i **Moj atlas** (napisane države na karti svijeta).
 - **Razlozi za povratak**: **Slovo dana** (isto slovo za sve, jedan pokušaj, niz dana i ljestvica), **postignuća** i **otok koji raste**.

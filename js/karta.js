@@ -755,10 +755,10 @@
 
     // Kružići "pronađeno" uz svako mjesto, po jedan za svakog igrača (u dva stupca kad ih je više od 3).
     if (players.length) {
-      const many = players.length > 3;
+      const many = players.length > 3, crowd = players.length > 6;
       layer.innerHTML += cats.map(k => {
         const p = PLACES[k];
-        return `<div class="m-slot${many ? ' many' : ''}" data-k="${k}" style="left:${pct(p.x + (many ? 66 : 56), W)};top:${pct(p.y + 6, H)}">` +
+        return `<div class="m-slot${many ? ' many' : ''}${crowd ? ' crowd' : ''}" data-k="${k}" style="left:${pct(p.x + (crowd ? 72 : many ? 66 : 56), W)};top:${pct(p.y + (crowd ? 0 : 6), H)}">` +
           players.map(pl => `<i class="m-dot" data-p="${escapeHtml(pl.id)}" style="--pc:${pl.color}"></i>`).join('') + '</div>';
       }).join('');
     }
@@ -820,7 +820,7 @@
           // na trgu svaki igrač ima svoje stalno mjesto (naizmjence lijevo i desno od znaka),
           // pa se figurice ne premještaju kad netko ode
           const n = Object.keys(pawns).length, si = pw.i;
-          const hubX = (si % 2 ? 1 : -1) * (60 + Math.floor(si / 2) * (n > 4 ? 16 : 22));
+          const hubX = (si % 2 ? 1 : -1) * (n > 6 ? 50 + Math.floor(si / 2) * 12 : 60 + Math.floor(si / 2) * (n > 4 ? 16 : 22));
           const spread = k === 2 ? 52 : k === 3 ? 40 : 96 / (k - 1);
           const x = p.x + (where === 'hub' ? hubX : (k === 1 ? -40 : -8 + (j - (k - 1) / 2) * spread));
           const y = p.y + (where === 'hub' ? 40 : 42);

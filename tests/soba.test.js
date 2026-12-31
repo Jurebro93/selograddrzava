@@ -309,10 +309,10 @@ test('neriješeno glasanje prepušta se sucu računalu; isto ime dobiva broj', a
   for (const s of [ana, ana2, ivo]) s.leave();
 });
 
-test('stanje igre stane u 4 KiB i s 6 igrača i svih 17 kategorija', async () => {
+test('stanje igre stane u 4 KiB i s 8 igrača i svih 17 kategorija', async () => {
   const hub = makeHub(), clock = makeClock();
   const host = session(hub, clock, 'Domaćin_dugo', true, { settings: { cats: CATS, nr: 10, sec: 60 } });
-  const others = [1, 2, 3, 4, 5].map(i => session(hub, clock, 'Igrač_broj_' + i, false));
+  const others = [1, 2, 3, 4, 5, 6, 7].map(i => session(hub, clock, 'Igrač_broj_' + i, false));
   await flush();
   host.configure({ cats: CATS, nr: 10, sec: 60 });
   host.start();
@@ -329,7 +329,7 @@ test('stanje igre stane u 4 KiB i s 6 igrača i svih 17 kategorija', async () =>
   assert.equal(errors, 0);
   const g = others[0].state.g;
   assert.ok(['review', 'score'].includes(g.ph));
-  assert.equal(g.ro.length, 6);
+  assert.equal(g.ro.length, 8);
   assert.ok(Buffer.byteLength(JSON.stringify(hub.members.get(host.room.peer).presence)) <= 4096);
   for (const s of [host].concat(others)) s.leave();
 });

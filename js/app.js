@@ -1,5 +1,5 @@
 /*
- * Sučelje igre: prijava (s poslužiteljem na bilo kojem uređaju), izbornik, postavke (2–6 igrača), runde s kartom uživo, usporedba, učenje (baza odgovora),
+ * Sučelje igre: prijava (s poslužiteljem na bilo kojem uređaju), izbornik, postavke (2–8 igrača), runde s kartom uživo, usporedba, učenje (baza odgovora),
  * online soba (svatko na svom mobitelu), kraj igre, statistika i pravilnik.
  * Ovisi o: Pravila, Rjecnik, Korisnici, Racun (+ GDS_CONFIG), Statistika, Racunalo, Karta, Soba, Cinjenice.
  */
@@ -16,10 +16,10 @@
   const CAT = Object.fromEntries(R.CATEGORIES.map(c => [c.key, c]));
   const LABELS = Object.fromEntries(R.CATEGORIES.map(c => [c.key, c.label.replace(' (marka)', '')]));
   const DEFAULT_CATS = R.CATEGORIES.filter(c => c.default).map(c => c.key);
-  const MAX_PLAYERS = 6;
+  const MAX_PLAYERS = 8;
   const TIME_OPTIONS = [[30, 'Munja 30 s'], [60, '60 s'], [90, '90 s'], [120, '2 min'], [180, '3 min']];
-  const COLORS = ['#2f6bff', '#ff6a3d', '#9b5de5', '#e83f8c', '#0f9fb5', '#8a5a2b'];
-  const BOT_NAMES = ['Olovka', 'Gumica', 'Šiljilo', 'Spajalica', 'Bilježnica'];
+  const COLORS = ['#2f6bff', '#ff6a3d', '#9b5de5', '#e83f8c', '#0f9fb5', '#8a5a2b', '#5f9e1f', '#d39a00'];
+  const BOT_NAMES = ['Olovka', 'Gumica', 'Šiljilo', 'Spajalica', 'Bilježnica', 'Ravnalo', 'Bojica'];
   const ALPHABET = ['A', 'B', 'C', 'Č', 'Ć', 'D', 'Dž', 'Đ', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'Lj',
     'M', 'N', 'Nj', 'O', 'P', 'R', 'S', 'Š', 'T', 'U', 'V', 'Z', 'Ž'];
   const ALL_LETTERS = P.STANDARD_LETTERS.concat(P.HARD_LETTERS);
@@ -805,6 +805,9 @@
     renderHud();
     const form = $('answer-form');
     form.classList.toggle('many', many);
+    form.classList.toggle('crowd', S.players.length > 6);
+    $('hud-strip').classList.toggle('crowd', S.players.length > 6);
+    document.querySelector('#s-round .hud').classList.toggle('crowd', S.players.length > 6);
     form.innerHTML = rec.categories.map((k, i) =>
       `<div class="ans" data-k="${k}"><label for="in-${k}">${M.iconSvg(k)}${esc(CAT[k].label)}<span class="ans-clock" aria-hidden="true"></span></label>` +
       `<input id="in-${k}" data-k="${k}" maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" ` +

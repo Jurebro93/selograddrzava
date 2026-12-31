@@ -28,7 +28,7 @@
 
   const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'; // bez i, l, o, 0, 1
   const CODE_LEN = 4;
-  const MAX_PLAYERS = 6;
+  const MAX_PLAYERS = 8;
   const NAME_MAX = 16;
   const WORD_MAX = 24;
   const PRESENCE_LIMIT = 3800; // platforma dopušta 4 KiB

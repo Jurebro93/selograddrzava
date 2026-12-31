@@ -797,3 +797,24 @@ h1, h2, h3, .toast { text-wrap: balance; }
 .rv-tag.web-res.ok { color: var(--found); }
 .rv-tag.web-res.bad { color: var(--muted); }
 .web-link { color: var(--pen); font-weight: 800; text-underline-offset: 3px; }
+
+/* 7–8 igrača: kružići u tri stupca, oznake u četiri */
+.m-slot.crowd { grid-template-columns: repeat(3, auto); gap: .35cqw; }
+.m-slot.crowd .m-dot { width: clamp(10px, 2.3cqw, 20px); }
+.answers.crowd .marks { grid-template-columns: repeat(4, auto); }
+
+/* Kvačica bez slova i kad je igrača više (prije se vidjelo slovo i kvačica zajedno) */
+.answers.many .mk.on, .answers.many .mk.bad { font-size: 0; }
+/* 7–8 igrača: igrači u dva reda po četiri, sitnije točkice u traci */
+.hud.crowd .hud-players { flex-wrap: wrap; }
+.hud.crowd .pp { flex: 1 1 calc(25% - 8px); min-width: 0; }
+.hud.crowd .pp .cnt { font-size: 15px; }
+.strip.crowd .sd { grid-template-rows: repeat(2, 5px); gap: 2px; }
+.strip.crowd .sd i { width: 5px; height: 5px; }
+@media (max-width: 899px) {
+  .hud.crowd .pp { padding: 2px 6px 2px 2px; gap: 4px; }
+  .hud.crowd .pp .av { width: 24px; height: 24px; font-size: 12px; }
+  .strip.crowd .st { min-width: 0; }
+  .strip.crowd .sd { grid-template-rows: repeat(2, 5px); }
+  .strip.crowd .sd i { width: 5px; height: 5px; }
+}

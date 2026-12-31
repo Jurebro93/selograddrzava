@@ -2,7 +2,7 @@
 
 > Klasična igra papira i olovke, digitalno unaprijeđena: isto slovo, isti sat, isti uzvik **STOP!**, uz poštene presude, statistiku i društvo, bez obzira jeste li u istoj sobi ili ne.
 
-Radni prototip za **2 do 6 igrača** (ljudi na jednom uređaju i računala), s ugrađenim pravilnikom, nalazi se u ovom repozitoriju (`index.html`). Opis prototipa je na kraju dokumenta.
+Radni prototip za **2 do 8 igrača** (ljudi na jednom uređaju i računala), s ugrađenim pravilnikom, nalazi se u ovom repozitoriju (`index.html`). Opis prototipa je na kraju dokumenta.
 
 ---
 
@@ -92,7 +92,7 @@ Runda traje 1 do 3 minute, a cijela igra 5 do 10 minuta.
 - Napredak računala vidi se uživo: njegova figurica skače po karti, a kvačice mu pozelene u trenutku kad „pronađe” riječ („Računalo 5/7”). To stvara pritisak kao kad gledate kako susjed za stolom piše.
 
 ### Lokalni multiplayer (jedan uređaj)
-- Igra **2 do 6 igrača**: ljudi se izmjenjuju na istom mobitelu (*pass-and-play*), a u igru se mogu dodati i računala, svako sa svojom razinom. Slovo je isto za sve, a otkriva se tek kad igrač na redu dodirne „Kreni”.
+- Igra **2 do 8 igrača**: ljudi se izmjenjuju na istom mobitelu (*pass-and-play*), a u igru se mogu dodati i računala, svako sa svojom razinom. Slovo je isto za sve, a otkriva se tek kad igrač na redu dodirne „Kreni”.
 - **Prvi STOP određuje tempo:** ako netko vikne STOP nakon 47 s, svi koji pišu poslije imaju najviše 47 s (a najmanje 5 s). Redoslijed se mijenja svake runde.
 - **Računala pišu zajedno s prvim igračem** u rundi. Ako računalo vikne STOP, to je prvi STOP te runde.
 - **Snimka ostalih:** dok igrač piše, kvačice i figurice onih koji su već pisali pojavljuju se na karti u istim sekundama kao u njihovom potezu.
@@ -238,13 +238,13 @@ Igrač ne mora ništa raditi. Svaka završena igra sprema se kao **zapis događa
 
 ---
 
-## 12. Prototip u ovom repozitoriju (2 do 6 igrača)
+## 12. Prototip u ovom repozitoriju (2 do 8 igrača)
 
 Prototip dokazuje osnovnu petlju, prijavu i statistiku. Otvara se u pregledniku i ne treba instalaciju (vidi `README.md`).
 
 **Što radi:**
 - Prijava **korisničkim imenom i predloženim PIN-om**, na poslužitelju (Supabase), pa se igrač s istim imenom i PIN-om prijavljuje na bilo kojem uređaju i dobiva svoju statistiku („Već imam profil”). Pri povratku igra nudi imena s uređaja. Nakon 5 krivih pokušaja profil se zaključava, svaki put dulje. Bez mreže igra radi s kopijom profila iz preglednika.
-- **2 do 6 igrača:** ljudi na istom uređaju (*pass-and-play*, svaki pod svojim profilom) i računala (3 razine, svako s vlastitom razinom). Prvi STOP određuje vrijeme svima nakon njega, a redoslijed se mijenja svake runde.
+- **2 do 8 igrača:** ljudi na istom uređaju (*pass-and-play*, svaki pod svojim profilom) i računala (3 razine, svako s vlastitom razinom). Prvi STOP određuje vrijeme svima nakon njega, a redoslijed se mijenja svake runde.
 - **Pravilnik u igri** („Pravila igre” na prijavi, u izborniku i u postavkama): cilj, tijek runde, bodovanje s primjerom za tri igrača, što vrijedi, sporne riječi, igra u društvu, karta, razine računala i kraj igre. Primjer iz pravilnika provjerava se automatskim testom, pa se pravilnik i igra ne mogu razići.
 - Točna pravila: izvlačenje slova bez ponavljanja, STOP tek kad su sva polja puna, bodovanje 0/5/10/15, Dž/Lj/Nj kao jedno slovo, opraštanje kvačica, zamjenski nazivi.
 - Rječnik od oko 2.000 riječi u 17 kategorija.
@@ -252,7 +252,7 @@ Prototip dokazuje osnovnu petlju, prijavu i statistiku. Otvara se u pregledniku 
 - Postolje i poredak na kraju igre, svijetla i tamna tema, prilagodba mobitelu i širokom zaslonu.
 - Sporne riječi: kad igra jedan čovjek, odlučuje sudac računalo, a kad igra više ljudi, odlučuju ostali igrači. Kad stranica radi unutar Claudea, dostupan je i gumb **„Pitaj AI suca”**.
 - **Statistika u pozadini** sa svim pokazateljima iz poglavlja 8 (uključujući brzinu po kategoriji i naučene riječi) i prikazom po igraču.
-- **Online soba za 2 do 6 igrača**, svatko na svom mobitelu: domaćin napravi sobu i dobije kod od 4 znaka, ostali ga upišu. Svi pišu istovremeno, kvačice ostalih stižu uživo (bez riječi), prvi STOP zaključava sve, a o spornim riječima glasaju ostali igrači (neriješeno odlučuje sudac računalo). Igrač koji ispadne vraća se s istim imenom. U usporedbi se šalju emoji reakcije. Na javnoj stranici soba ide preko **Supabase Realtime** (prisutnost + brze poruke), a unutar Claudea preko Claudeove sobe uživo; stanje igre drži domaćinov uređaj, a svaki uređaj sam računa iste bodove.
+- **Online soba za 2 do 8 igrača**, svatko na svom mobitelu: domaćin napravi sobu i dobije kod od 4 znaka, ostali ga upišu. Svi pišu istovremeno, kvačice ostalih stižu uživo (bez riječi), prvi STOP zaključava sve, a o spornim riječima glasaju ostali igrači (neriješeno odlučuje sudac računalo). Igrač koji ispadne vraća se s istim imenom. U usporedbi se šalju emoji reakcije. Na javnoj stranici soba ide preko **Supabase Realtime** (prisutnost + brze poruke), a unutar Claudea preko Claudeove sobe uživo; stanje igre drži domaćinov uređaj, a svaki uređaj sam računa iste bodove.
 - **Baza odgovora i zanimljivosti** (oko 720 zanimljivosti, svaka država s glavnim gradom) nakon svake runde i u izborniku, s bilježenjem naučenih riječi.
 - **Kviz znanja** s ponavljanjem s razmakom, **Šapni mi**, **Vježba** najslabije kategorije i **Moj atlas** (karta svijeta s napisanim državama).
 - **Slovo dana** s nizom dana zaredom i ljestvicom na poslužitelju (s najčešćim odgovorima), **postignuća** (19) i **otok koji raste**.
