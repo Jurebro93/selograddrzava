@@ -333,3 +333,75 @@ test('stanje igre stane u 4 KiB i s 8 igrača i svih 17 kategorija', async () =>
   assert.ok(Buffer.byteLength(JSON.stringify(hub.members.get(host.room.peer).presence)) <= 4096);
   for (const s of [host].concat(others)) s.leave();
 });
+
+test('domaćin ode: nakon čekanja sobu preuzima igrač koji je najranije ušao, igra se nastavlja', async () => {
+  const hub = makeHub(), clock = makeClock();
+  const ana = session(hub, clock, 'Ana', true, { uid: 'u-ana' });
+  await flush(); clock.advance(10); await flush();
+  const ivo = session(hub, clock, 'Ivo', false, { uid: 'u-ivo' });
+  await flush(); clock.advance(10); await flush();
+  const mia = session(hub, clock, 'Mia', false, { uid: 'u-mia' });
+  await flush();
+  ana.start();
+  await flush();
+  const r = ana.state.g.r, L = ana.state.g.L;
+  ivo.submit(r, [word('grad', L, 0), '', ''], 1000);
+  mia.submit(r, [word('grad', L, 1), '', ''], 1000);
+  await flush();
+  // Domaćin izlazi (npr. ode slati poziv pa mu preglednik ponovno učita stranicu).
+  ana.leave();
+  await flush();
+  let became = false;
+  ivo.onChange((st, info) => { if (info && info.becameHost) became = true; });
+  clock.advance(Soba.TAKEOVER_MS - 2000); await flush();
+  assert.equal(ivo.state.isHost, false, 'prerano preuzimanje');
+  assert.equal(ivo.state.heir.name, 'Ivo');
+  clock.advance(4000); await flush();
+  assert.ok(became, 'Ivo nije postao domaćin');
+  assert.equal(ivo.state.isHost, true);
+  assert.equal(mia.state.host.name, 'Ivo');
+  // Runda je bila u tijeku: završava i skupljaju se odgovori.
+  clock.advance(Soba.COLLECT_MS + 10); await flush(10);
+  assert.ok(['review', 'score'].includes(mia.state.g.ph));
+  assert.equal(mia.state.g.r, r);
+
+  // Ana se vraća kao domaćin, ali Ivo je već domaćin: Ana nastavlja kao gost.
+  let lost = false;
+  const ana2 = session(hub, clock, 'Ana', true, { uid: 'u-ana' });
+  ana2.onChange((st, info) => { if (info && info.lostHost) lost = true; });
+  await flush(10);
+  assert.ok(lost);
+  assert.equal(ana2.state.isHost, false);
+  assert.equal(ana2.state.host.name, 'Ivo');
+  for (const s of [ivo, mia, ana2]) s.leave();
+});
+
+test('domaćin se vrati prije preuzimanja: opet je domaćin; stara veza istog profila se ne broji', async () => {
+  const hub = makeHub(), clock = makeClock();
+  const ana = session(hub, clock, 'Ana', true, { uid: 'u-ana' });
+  await flush(); clock.advance(10); await flush();
+  const ivo = session(hub, clock, 'Ivo', false, { uid: 'u-ivo' });
+  await flush();
+  // Nova veza istog profila dok je stara još u sobi (mrtva veza još nije istekla).
+  clock.advance(5000);
+  const ana2 = session(hub, clock, 'Ana', true, { uid: 'u-ana' });
+  await flush(10);
+  assert.deepEqual(ivo.state.lobby.map(p => p.name), ['Ana', 'Ivo']);
+  ana.leave();
+  await flush(10);
+  clock.advance(1000); await flush();
+  assert.equal(ana2.state.isHost, true);
+  assert.equal(ivo.state.host.name, 'Ana');
+  clock.advance(Soba.TAKEOVER_MS + 1000); await flush();
+  assert.equal(ivo.state.isHost, false, 'gost ne smije preuzeti sobu dok je domaćin tu');
+  for (const s of [ivo, ana2]) s.leave();
+});
+
+test('pogrešan kod: gost bez domaćina ne postaje domaćin sam od sebe', async () => {
+  const hub = makeHub(), clock = makeClock();
+  const ivo = session(hub, clock, 'Ivo', false, { uid: 'u-ivo' });
+  await flush();
+  clock.advance(Soba.TAKEOVER_MS * 2); await flush();
+  assert.equal(ivo.state.isHost, false);
+  ivo.leave();
+});

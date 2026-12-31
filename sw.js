@@ -4,7 +4,7 @@
  * - Fontovi: spremljena kopija, ako je ima.
  * - Poslužitelj za račune (Supabase) i sve ostalo ide izravno na mrežu.
  */
-const CACHE = 'gds-v4';
+const CACHE = 'gds-v5';
 const CORE = [
   './',
   'index.html',

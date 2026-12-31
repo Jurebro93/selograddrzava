@@ -35,6 +35,7 @@
   const COLLECT_MS = 4000;     // koliko domaćin čeka odgovore nakon STOP-a
   const GRACE_MS = 1500;       // zadrška zbog kašnjenja mreže
   const HOST_GONE_MS = 8000;
+  const TAKEOVER_MS = 25000;   // ako se domaćin ne vrati, domaćin postaje igrač koji je najranije ušao
   const REACTIONS = ['👏', '😂', '😮', '🔥', '🤔', '👍'];
   const PHASES = ['lobby', 'play', 'stop', 'review', 'score', 'end'];
 
@@ -170,7 +171,9 @@
    * @param {object} o
    *   room      soba (NamedRoom) s presence, peers, onPeers, leave, connected, onConnection
    *   name      korisničko ime
-   *   isHost    tko je napravio sobu
+   *   isHost    tko je napravio sobu (ili se vraća kao domaćin)
+   *   fresh     soba je upravo napravljena (zauzet kod → sučelje otvara novu sobu)
+   *   uid       stalna oznaka profila: prepoznaje staru vezu istog igrača nakon povratka
    *   code      kod sobe
    *   P, index  pravila i rječnik (za bodove i odluke)
    *   judge     sudac računalo: text => 'accepted' | 'rejected'
@@ -187,6 +190,7 @@
     const collectMs = o.collectMs || COLLECT_MS;
     const ctx = { cats: o.cats, letters: o.letters };
     const mine = { v: 1, n: cleanName(o.name), t: now() };
+    if (typeof o.uid === 'string' && o.uid) mine.u = o.uid.slice(0, 40);
     if (o.isHost) mine.h = 1;
 
     let hostG = null;          // samo domaćin: stanje igre koje objavljuje
@@ -202,6 +206,8 @@
     const listeners = [];
     const unsubs = [];
     let state = null;
+    let lastG = null;          // zadnje stanje igre koje je objavio (sada odsutni) domaćin
+    let note = null;           // obavijest za sučelje: { becameHost } ili { lostHost }
 
     function send(patch) {
       for (const k of Object.keys(patch)) {
@@ -244,9 +250,15 @@
 
     function compute() {
       const peers = view();
-      const players = peers.filter(isPlayer);
+      // Isti profil s dvije veze (stara još nije istekla nakon povratka u preglednik): vrijedi novija.
+      // Prepoznaje se po oznaci profila (u), ne po imenu – dvije različite Ane ostaju dvije.
+      const all = peers.filter(isPlayer);
+      const uid = p => (typeof p.presence.u === 'string' ? p.presence.u : '');
+      const players = all.filter(p => !uid(p) || p.sameTab || !all.some(q => q !== p && uid(q) === uid(p) &&
+        (q.sameTab || (Number(q.presence.t) || 0) > (Number(p.presence.t) || 0))));
       const host = hostOf(players);
       const g = !host ? null : host.sameTab ? hostG : readGame(host.presence.g, ctx);
+      if (g && host && !host.sameTab) lastG = g;
 
       if (host || o.isHost) hostMissingSince = null;
       else if (hostMissingSince == null) hostMissingSince = now();
@@ -258,8 +270,15 @@
         ready: !!selfPeer, connected, code: o.code, isHost: !!o.isHost, me: selfPeer,
         host: host ? { peer: host.peer, name: cleanName(host.presence.n) } : null,
         hostGone: hostMissingSince != null && now() - hostMissingSince > HOST_GONE_MS,
+        heir: null, takeoverIn: null,
         lobby, g, roster: [], myIdx: -1, stopBy: null, deadline: null, tally: [], submitted: 0, result: null
       };
+      if (!host && lastG && lobby.length) {
+        // Tko preuzima sobu ako se domaćin ne vrati: igrač koji je najranije ušao.
+        const heir = players.slice().sort(byJoin)[0];
+        st.heir = heir ? { peer: heir.peer, name: cleanName(heir.presence.n), me: !!heir.sameTab } : null;
+        st.takeoverIn = hostMissingSince == null ? null : Math.max(0, TAKEOVER_MS - (now() - hostMissingSince));
+      }
       if (!g || !g.ro) { if (g) sawGame = true; return st; }
 
       st.roster = g.ro.map(([peer, name], i) => {
@@ -383,9 +402,39 @@
       return false;
     }
 
+    /** Ovaj uređaj postaje domaćin i nastavlja igru od zadnjeg stanja koje je vidio. */
+    function claimHost() {
+      o.isHost = true;
+      mine.h = 1;
+      if (lastG) {
+        hostG = Object.assign({}, lastG);
+        seq = Math.max(seq, lastG.r || 0);
+      } else {
+        hostG = { ph: 'lobby', id: '', cats: (o.settings && o.settings.cats) || [], nr: (o.settings && o.settings.nr) || 5, sec: (o.settings && o.settings.sec) || 90, hard: o.settings && o.settings.hard ? 1 : 0 };
+      }
+      send({ h: 1 });
+      publish();
+      // Runda je bila u tijeku: završava se sada i skupljaju se odgovori svih igrača.
+      if (hostG.ph === 'play') stopRound(0);
+      else if (hostG.ph === 'stop') { clearTimer('collect'); timers.collect = setT(() => { timers.collect = null; if (hostG && hostG.ph === 'stop') { collect(); update(); } }, collectMs); }
+      note = { becameHost: true };
+    }
+    /** Drugi je igrač već domaćin (npr. preuzeo je sobu dok ovog nije bilo): ovaj uređaj igra dalje kao gost. */
+    function demote() {
+      o.isHost = false;
+      delete mine.h;
+      clearTimer('deadline');
+      clearTimer('collect');
+      hostG = null;
+      send({ h: null });
+      note = { lostHost: true };
+    }
+
     function update() {
       if (closed) return;
       let s = compute();
+      if (o.isHost && !o.fresh && s.host && s.me && s.host.peer !== s.me) { demote(); s = compute(); }
+      else if (!o.isHost && s.connected && s.heir && s.heir.me && s.takeoverIn === 0) { claimHost(); s = compute(); }
       if (o.isHost && hostStep(s)) s = compute();
       // Nova igra u sobi: obriši svoje stare kvačice, odgovore i glasove.
       const gid = s.g && s.g.id ? s.g.id : '';
@@ -394,7 +443,9 @@
         if (mine.f || mine.s != null || mine.a || mine.vt || mine.re) send({ f: null, s: null, a: null, vt: null, re: null });
       }
       state = s;
-      listeners.slice().forEach(fn => fn(s, null));
+      const info = note;
+      note = null;
+      listeners.slice().forEach(fn => fn(s, info));
     }
 
     function pulse() {
@@ -510,7 +561,7 @@
   }
 
   return {
-    CODE_CHARS, CODE_LEN, MAX_PLAYERS, NAME_MAX, WORD_MAX, COLLECT_MS, GRACE_MS,
+    CODE_CHARS, CODE_LEN, MAX_PLAYERS, NAME_MAX, WORD_MAX, COLLECT_MS, GRACE_MS, TAKEOVER_MS, HOST_GONE_MS,
     REACTIONS, makeCode, normCode, roomName, cleanName, cleanWord, readGame, score, decide, hostOf, createSession, bytes
   };
 });

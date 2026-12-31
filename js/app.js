@@ -126,6 +126,7 @@
     window.scrollTo(0, 0);
     renderWho();
     keepAwake();
+    if (typeof syncInviteButtons === 'function') syncInviteButtons();
   }
 
   // Ekran ne smije zaspati dok traje runda ili dok je igrač u online sobi:
@@ -505,13 +506,21 @@
     toast(note ? `${hello} ${note}` : hello, newPin || note ? 8000 : 3500);
     if (S.slot === 0) {
       S.me = p; S.players = [p]; openMenu();
+      const saved = savedRoom();
       if (pendingRoom) {
         const code = pendingRoom;
         pendingRoom = '';
         try { history.replaceState(null, '', location.pathname); } catch (e) { /* bez povijesti */ }
         openOnline();
         $('on-code').value = code.toUpperCase();
-        enterRoom(code, false);
+        enterRoom(code, !!(saved && saved.host && SB.normCode(saved.code) === code));
+      } else if (saved) {
+        // Povratak u sobu iz koje je preglednik izbacio igrača (domaćin ostaje domaćin).
+        const code = SB.normCode(saved.code);
+        openOnline();
+        $('on-code').value = code.toUpperCase();
+        toast(`Povratak u sobu ${code.toUpperCase()}${saved.host ? ' kao domaćin' : ''}…`, 4000);
+        enterRoom(code, !!saved.host);
       }
     }
     else {
@@ -1942,6 +1951,11 @@
     $('on-msg').textContent = '';
     const last = store.getPref('lastRoom', '');
     $('on-code').value = typeof last === 'string' ? last.toUpperCase() : '';
+    const back = savedRoom(true);
+    $('on-return').hidden = !back;
+    if (back) {
+      $('on-return-text').textContent = `Tvoja nedavna soba: ${SB.normCode(back.code).toUpperCase()}${back.host ? ' (ti si domaćin)' : ''}. Igra se nastavlja ondje gdje je stala.`;
+    }
     renderOnlineStart();
     show('s-online');
   }
@@ -1961,7 +1975,21 @@
           : 'Svi igrači trebaju biti prijavljeni u Claude i otvoriti isti link igre.';
   }
 
-  async function enterRoom(code, isHost) {
+  // Soba u kojoj je igrač (i je li domaćin) pamti se, da se nakon povratka u preglednik
+  // (mobitel zna ponovno učitati stranicu) vrati ravno u nju – domaćin opet kao domaćin.
+  const ROOM_TTL = 6 * 3600 * 1000;
+  function saveRoom(net) {
+    if (!net || !S.me) return;
+    store.setPref('activeRoom', { code: net.code, host: !!net.isHost, who: S.me.key || S.me.id, t: Date.now() });
+  }
+  function savedRoom(includeLeft) {
+    const r = store.getPref('activeRoom', null);
+    if (!r || typeof r.code !== 'string' || !SB.normCode(r.code) || !S.me || r.who !== (S.me.key || S.me.id)) return null;
+    if (r.left && !includeLeft) return null;
+    return Date.now() - (Number(r.t) || 0) < ROOM_TTL ? r : null;
+  }
+
+  async function enterRoom(code, isHost, fresh) {
     if (S.joining) return;
     S.joining = true;
     $('on-msg').textContent = isHost ? 'Otvaram sobu…' : 'Ulazim u sobu…';
@@ -1972,15 +2000,16 @@
       if ($('s-online').hidden || S.net) { room.leave(); return; }
       const st = S.settings;
       const session = SB.createSession({
-        room, name: S.me.name, isHost, code, P, index, judge: B.judge,
+        room, name: S.me.name, isHost, fresh: !!fresh, uid: String(S.me.key || S.me.id || ''), code, P, index, judge: B.judge,
         cats: R.CATEGORIES.map(c => c.key), letters: ALL_LETTERS,
         pool: hard => P.STANDARD_LETTERS.concat(hard ? P.HARD_LETTERS : []),
         settings: { cats: st.categories, nr: st.rounds, sec: st.roundTime, hard: st.hard },
         // Javni poslužitelj ponekad kasni par sekundi: domaćin dulje čeka odgovore (završi čim svi predaju).
         collectMs: S.roomKind === 'web' ? 9000 : undefined
       });
-      const net = { session, room, code, isHost, st: null, atFinal: false, gid: null, doneId: null, flashing: false, keys: {}, voteFocus: null, reacts: {} };
+      const net = { session, room, code, isHost, fresh: !!fresh, st: null, atFinal: false, gid: null, doneId: null, flashing: false, keys: {}, voteFocus: null, reacts: {} };
       S.net = net;
+      saveRoom(net);
       if (!isHost) store.setPref('lastRoom', code);
       session.onChange((state, info) => { if (S.net === net) onNet(state, info); });
       $('on-msg').textContent = '';
@@ -1998,6 +2027,9 @@
     const net = S.net;
     if (!net) return;
     S.net = null;
+    // Izlazak se pamti: soba se ne otvara sama, ali u Online sobi stoji gumb "Vrati se u sobu".
+    const ar = store.getPref('activeRoom', null);
+    if (ar) store.setPref('activeRoom', Object.assign({}, ar, { left: Date.now() }));
     net.session.leave();
     stopTimer();
     $('overlay').hidden = true;
@@ -2005,17 +2037,33 @@
     S.players = S.me ? [S.me] : [];
   }
 
-  $('on-create').addEventListener('click', () => enterRoom(SB.makeCode(), true));
-  $('on-invite').addEventListener('click', async () => {
+  $('on-create').addEventListener('click', () => enterRoom(SB.makeCode(), true, true));
+  $('on-return-go').addEventListener('click', () => {
+    const back = savedRoom(true);
+    if (back) enterRoom(SB.normCode(back.code), !!back.host);
+  });
+  // Poziv u sobu (iz predvorja i tijekom igre, npr. kad igrač slučajno izađe pa treba natrag).
+  async function shareInvite() {
     if (!S.net) return;
     const code = S.net.code.toUpperCase(), url = inviteUrl(code);
     const text = `Zaigraj sa mnom Grad, Država, Selo! Otvori poveznicu, prijavi se i ulaziš ravno u moju sobu (kod ${code}).`;
     try {
       if (navigator.share) { await navigator.share({ title: 'STOP! Grad, Država, Selo', text, url }); return; }
     } catch (e) { if (e && e.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Poziv je kopiran – zalijepi ga u poruku.', 4000); }
-    catch (e) { toast(`Pošalji ovu poveznicu: ${url}`, 9000); }
-  });
+    try { await navigator.clipboard.writeText(`${text} ${url}`); toast(`Poziv u sobu ${code} je kopiran – zalijepi ga u poruku.`, 4000); }
+    catch (e) { toast(`Kod sobe je ${code}. Poveznica: ${url}`, 9000); }
+  }
+  $('on-invite').addEventListener('click', shareInvite);
+  document.addEventListener('click', e => { if (e.target.closest('[data-invite]')) shareInvite(); });
+  // Gumbi za poziv vidljivi su samo u online sobi na javnoj stranici.
+  function syncInviteButtons() {
+    const on = !!S.net && S.roomKind === 'web';
+    document.querySelectorAll('[data-invite]').forEach(b => {
+      b.hidden = !on;
+      if (on) b.lastChild.textContent = `Pozovi natrag (soba ${S.net.code.toUpperCase()})`;
+    });
+  }
+
   $('on-code').addEventListener('input', e => {
     e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, SB.CODE_LEN);
   });
@@ -2023,7 +2071,8 @@
     e.preventDefault();
     const code = SB.normCode($('on-code').value);
     if (!code) { $('on-msg').textContent = 'Kod sobe ima 4 znaka – slova i brojke koje ti je poslao domaćin.'; return; }
-    enterRoom(code, false);
+    const saved = savedRoom();
+    enterRoom(code, !!(saved && saved.host && SB.normCode(saved.code) === code));
   });
   $('on-back').addEventListener('click', () => openMenu());
   $('on-leave').addEventListener('click', () => { leaveOnline(); openOnline(); });
@@ -2044,11 +2093,17 @@
     if (net.flashing) return;
     const g = st.g;
 
-    // Isti kod već ima drugog domaćina (rijetko): otvori novu sobu.
-    if (net.isHost && st.ready && st.host && st.host.peer !== st.me && !S.game) {
+    // Uloga domaćina može se promijeniti: domaćin je otišao pa je soba prešla na ovaj uređaj,
+    // ili se ovaj uređaj vratio kao domaćin, a sobu je u međuvremenu preuzeo netko drugi.
+    if (info && info.becameHost) toast('Domaćin je otišao iz sobe – sada si ti domaćin i možeš voditi igru.', 6000);
+    if (info && info.lostHost) toast(`Dok te nije bilo, domaćin je postao ${st.host ? st.host.name : 'drugi igrač'}. Igraš dalje kao gost.`, 6000);
+    if (net.isHost !== !!st.isHost) { net.isHost = !!st.isHost; saveRoom(net); }
+
+    // Upravo napravljena soba, a kod već ima drugog domaćina (rijetko): otvori novu sobu.
+    if (net.fresh && net.isHost && st.ready && st.host && st.host.peer !== st.me && !S.game) {
       S.net = null;
       net.session.leave();
-      enterRoom(SB.makeCode(), true);
+      enterRoom(SB.makeCode(), true, true);
       return;
     }
 
@@ -2130,7 +2185,7 @@
     S.game = null;
     S.players = [S.me];
     const lobby = st.lobby;
-    const key = JSON.stringify([lobby, g, st.host, st.hostGone, st.connected, S.settings]);
+    const key = JSON.stringify([lobby, g, st.host, st.hostGone, st.connected, S.settings, st.takeoverIn == null ? null : Math.ceil(st.takeoverIn / 1000), st.isHost]);
     const onScreen = !$('s-online').hidden && !$('on-lobby').hidden;
     if (net.keys.lobby !== key || !onScreen) {
       net.keys.lobby = key;
@@ -2169,8 +2224,10 @@
       if (st.host) net.sawHost = true;
       if (!st.connected) status = 'Veza se obnavlja…';
       else if (!net.isHost && !st.host) {
+        const later = st.heir && st.takeoverIn != null
+          ? ` Ako se ne vrati za ${Math.ceil(st.takeoverIn / 1000)} s, domaćin ${st.heir.me ? 'postaješ ti' : `postaje ${st.heir.name}`}.` : '';
         status = !st.hostGone ? 'Čekam domaćina…'
-          : net.sawHost ? 'Domaćin trenutačno nije u igri – možda šalje poziv ili mu se ugasio ekran. Ostani ovdje: čim se vrati, nastavljamo.'
+          : net.sawHost ? `Domaćin trenutačno nije u igri – možda šalje poziv ili mu se ugasio ekran. Ostani ovdje.${later}`
             : `U sobi ${net.code.toUpperCase()} još nema domaćina. Ako je kod točan, domaćin se možda nakratko maknuo iz igre – pričekaj ovdje. Ako nije, provjeri kod.`;
       } else if (net.isHost) {
         status = n < 2 ? 'Čekamo igrače. Pošalji poziv, a zatim se vrati ovamo: soba radi dok je igra otvorena na tvom ekranu.'
@@ -2223,7 +2280,7 @@
   /** Čekanje: poslani odgovori, igra je počela bez tebe ili se domaćin izgubio. */
   function showWait(st, mode) {
     const net = S.net, g = st.g;
-    const key = JSON.stringify([mode, g && g.ph, g && g.r, st.roster.map(r => [r.online, r.submitted, r.found.length]), st.lobby.length]);
+    const key = JSON.stringify([mode, g && g.ph, g && g.r, st.roster.map(r => [r.online, r.submitted, r.found.length]), st.lobby.length, st.takeoverIn == null ? null : Math.ceil(st.takeoverIn / 1000)]);
     if (net.keys.wait === key && !$('s-wait').hidden) return;
     net.keys.wait = key;
     if (mode !== 'collect') stopTimer();
@@ -2239,7 +2296,9 @@
     } else {
       $('wait-kicker').textContent = `Online soba ${net.code.toUpperCase()}`;
       $('wait-title').textContent = 'Domaćin se ne javlja';
-      $('wait-text').textContent = 'Bez domaćina igra ne može dalje. Ako se vrati u sobu, igra se nastavlja; inače izađi iz sobe.';
+      $('wait-text').textContent = st.heir && st.takeoverIn != null
+        ? `Igra je stala dok se domaćin ne vrati. Ako se ne vrati za ${Math.ceil(st.takeoverIn / 1000)} s, domaćin ${st.heir.me ? 'postaješ ti' : `postaje ${st.heir.name}`} i igra se nastavlja.`
+        : 'Igra je stala dok se domaćin ne vrati. Ostani u sobi.';
     }
     $('wait-list').innerHTML = people.map(p => {
       const r = st.roster[p.i];
@@ -2400,7 +2459,7 @@
     if (first) {
       net.keys.reviewR = g.r;
       const who = c.stopBy ? byId(c.stopBy) : null;
-      $('review-round').textContent = `Runda ${g.n} od ${g.nr} · slovo ${g.L}`;
+      $('review-round').textContent = `Runda ${g.n} od ${g.nr} · slovo ${g.L} · soba ${net.code.toUpperCase()}`;
       $('review-stop').textContent = who
         ? `STOP: ${who.name}, nakon ${Math.round(g.st[1] / 1000)} s.`
         : 'Nitko nije viknuo STOP – isteklo je vrijeme.';

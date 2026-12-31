@@ -222,6 +222,7 @@
   <section id="s-online" class="screen" hidden>
         <h1 id="on-title">Svatko na svom mobitelu</h1>
     <div id="on-start">
+      <div id="on-return" class="return-card" hidden><p id="on-return-text"></p><button type="button" class="btn primary" id="on-return-go">Vrati se u sobu</button></div>
       <p class="lead">Napravi sobu i pošalji kod prijateljima. Svatko otvori ovu igru na svom mobitelu, prijavi se svojim profilom i upiše kod.</p>
       <div class="on-grid">
         <div class="card on-card">
@@ -296,6 +297,7 @@
         <div id="wait-list" class="plist"></div>
         <div id="wait-quiz" class="quiz mini" hidden></div>
         <div class="row">
+          <button type="button" class="btn small invite-btn" data-invite hidden><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="5" r="3" fill="#ffd23f" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="3" fill="#ffd23f" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="19" r="3" fill="#ffd23f" stroke="currentColor" stroke-width="2"/></svg>Pozovi natrag</button>
           <button type="button" class="btn" id="wait-leave">Izađi iz sobe</button>
         </div>
       </div>
@@ -327,6 +329,7 @@
         <p><b id="stop-clock" class="stop-clock" aria-label="Preostalo vrijeme"></b> <span id="stop-hint">STOP smiješ viknuti tek kad popuniš sva polja.</span></p>
         <div class="row tight">
           <button type="button" class="btn small" id="hint-btn" title="Trag za polje u kojem pišeš; to polje donosi najviše 5 bodova"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z" fill="#ffd23f" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M10.5 9.5a2 2 0 0 1 2-2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>Šapni mi</button>
+          <button type="button" class="btn small invite-btn" data-invite hidden><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="5" r="3" fill="#ffd23f" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="3" fill="#ffd23f" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="19" r="3" fill="#ffd23f" stroke="currentColor" stroke-width="2"/></svg>Pozovi natrag</button>
           <button type="button" class="link quit" id="quit-round">Prekini igru</button>
         </div>
       </div>
@@ -358,6 +361,7 @@
     </section>
     <div class="row action-bar">
       <button type="button" class="btn primary big" id="review-next">Sljedeća runda</button>
+      <button type="button" class="btn small invite-btn" data-invite hidden><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="5" r="3" fill="#ffd23f" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="3" fill="#ffd23f" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="19" r="3" fill="#ffd23f" stroke="currentColor" stroke-width="2"/></svg>Pozovi natrag</button>
       <button type="button" class="link quit" id="quit-review">Prekini igru</button>
     </div>
   </section>

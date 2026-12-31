@@ -818,3 +818,9 @@ h1, h2, h3, .toast { text-wrap: balance; }
   .strip.crowd .sd { grid-template-rows: repeat(2, 5px); }
   .strip.crowd .sd i { width: 5px; height: 5px; }
 }
+
+/* Povratak u nedavnu sobu i poziv natrag tijekom igre */
+.return-card { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 4px 0 16px; padding: 14px 18px; border-radius: 18px;
+  background: color-mix(in srgb, var(--yellow) 20%, var(--card)); border: 1.5px solid color-mix(in srgb, var(--yellow) 70%, var(--hair)); }
+.return-card p { margin: 0; flex: 1 1 16em; font-weight: 700; }
+.invite-btn { display: inline-flex; align-items: center; }
